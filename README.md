@@ -10,7 +10,7 @@ repositories:
 | Repository | Contents |
 |---|---|
 | **`realworld-platform`** (this repo) | Terraform, Argo CD GitOps config, Helm chart, platform pipelines, docs |
-| [`conduit-api`](https://github.com/mdurden/conduit-api) (fork of `node-express-realworld-example-app`) | Express + Prisma API, Dockerfile, CI (tests, RealWorld API spec, image, perf gate) |
+| [`conduit-api`](https://github.com/mdurden/conduit-api) (fork of `node-express-realworld-example-app`) | Express + Prisma API, Dockerfile, CI (tests, smoke suite, image, perf gate) |
 | [`conduit-web`](https://github.com/mdurden/conduit-web) (fork of `react-redux-realworld-example-app`) | React SPA served by unprivileged nginx, CI (build, image, container smoke test) |
 
 Why three repositories rather than one:
@@ -191,12 +191,12 @@ sizes costs several times that.
 
 ```
 conduit-api / conduit-web  (push to main)
-  ├─ test      lint · unit tests · build · prisma migrate · RealWorld API spec (Hurl)      [api]
+  ├─ test      lint · unit tests · build · migrate · smoke suite (Hurl) · RealWorld spec*  [api]
   │            build · container smoke test (healthz, SPA routing, headers)                [web]
   ├─ image     docker build → Trivy (fail on HIGH/CRITICAL, fixable) → push to ECR (immutable, tag = git SHA)
   ├─ deploy    reusable update-image-tag.yml → commit tag to gitops/apps/conduit/values-dev.yaml
   │            Argo CD syncs: ExternalSecret → migration Job (hook) → rolling update behind the ALB
-  └─ verify    wait until /version reports the new SHA → Hurl smoke subset → k6 load test
+  └─ verify    wait until /version reports the new SHA → smoke suite → k6 load test
                → compare p95 and error rate with the stored baseline → fail on regression,
                  otherwise store this run as the new baseline                              [api]
 
@@ -206,6 +206,10 @@ realworld-platform
   ├─ gitops-validate.yml  helm lint/template for every environment · kubeconform (with CRD schemas)
   └─ promote.yml          copy dev image tags to prod values → pull request → merge = prod deploy
 ```
+
+\* The RealWorld spec suite runs on every build but only reports its result: the
+upstream API implements an older spec revision. The blocking gate is the smoke
+suite (`conduit-api/tests/smoke/api.hurl`). See [known gaps](docs/known-gaps.md).
 
 The performance gate flags a regression when p95 latency is more than 20% *and*
 more than 25 ms slower than the baseline, or when the error rate exceeds 1%.

@@ -11,7 +11,8 @@ on:
     paths: ["charts/**", "gitops/**", ".github/workflows/gitops-validate.yml"]
   push:
     branches: [main]
-    paths: ["charts/**", "gitops/**"]
+    paths: ["charts/**", "gitops/**", ".github/workflows/gitops-validate.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read

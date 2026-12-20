@@ -107,13 +107,13 @@ sequenceDiagram
   participant S3 as perf results (S3)
 
   Dev->>App: merge to main
-  App->>App: lint · unit tests · RealWorld spec (Hurl) · build
+  App->>App: lint · unit tests · build · smoke suite (Hurl)
   App->>ECR: build image, Trivy gate, push :<git sha> (OIDC role)
   App->>Ops: commit api.image.tag=<sha> to values-dev.yaml (GitHub App token)
   Ops-->>Argo: poll (≤ 2 min)
   Argo->>Dev1: ExternalSecret → migration Job → rolling update
   App->>Dev1: poll /version until it reports <sha>
-  App->>Dev1: Hurl smoke subset, then k6 load test
+  App->>Dev1: smoke suite (Hurl), then k6 load test
   App->>S3: fetch baseline, compare p95 + error rate
   alt regression
     App-->>Dev: workflow fails (job summary shows the comparison)
