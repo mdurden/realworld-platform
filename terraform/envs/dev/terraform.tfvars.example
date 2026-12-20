@@ -1,6 +1,6 @@
 # Copy to terraform.tfvars (git-ignored) or pass as TF_VAR_* in CI.
 github_owner     = "your-github-user"
-hosted_zone_name = "example.com"
+hosted_zone_name = "example.com" # or "" for no domain: HTTP on the ALB's own name
 
 # Optional: your own admin role so you can use kubectl.
 # human_admin_role_arns = {

@@ -5,6 +5,7 @@
 #   make bootstrap                 create the state bucket (once per account)
 #   make init plan apply ENV=dev   any stack: ENV=global | dev | prod
 #   make kubeconfig ENV=dev
+#   make app-url ENV=dev           public URL of the app (the ALB's name without a domain)
 #   make argocd ENV=dev            port-forward the Argo CD UI to :8080
 #   make grafana ENV=dev           port-forward Grafana to :3000
 #   make destroy ENV=dev
@@ -31,10 +32,10 @@ endif
 init plan apply output destroy: export TF_VAR_state_bucket = $(STATE_BUCKET)
 init plan apply output destroy: export TF_VAR_region       = $(REGION)
 
-.PHONY: help bootstrap init plan apply destroy output kubeconfig argocd argocd-password grafana grafana-password fmt validate
+.PHONY: help bootstrap init plan apply destroy output kubeconfig app-url argocd argocd-password grafana grafana-password fmt validate
 
 help:
-	@sed -n '1,10p' Makefile
+	@sed -n '1,11p' Makefile
 
 bootstrap:
 	terraform -chdir=terraform/bootstrap init
@@ -65,6 +66,11 @@ destroy: init
 
 kubeconfig:
 	aws eks update-kubeconfig --region $(REGION) --name $(CLUSTER) --alias $(CLUSTER)
+
+app-url:
+	@host=$$(kubectl --context $(CLUSTER) -n conduit get ingress conduit -o jsonpath='{.spec.rules[0].host}'); \
+	alb=$$(kubectl --context $(CLUSTER) -n conduit get ingress conduit -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'); \
+	if [ -n "$$host" ]; then echo "https://$$host"; elif [ -n "$$alb" ]; then echo "http://$$alb"; else echo "The load balancer is not ready yet."; fi
 
 argocd:
 	@echo "Argo CD UI: http://localhost:8080 (user: admin, password: make argocd-password ENV=$(ENV))"

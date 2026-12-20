@@ -92,13 +92,23 @@ module "backup" {
 }
 
 # --- DNS and TLS -------------------------------------------------------------------
+#
+# Only with a domain. Without one (hosted_zone_name = ""), nothing here is
+# created, external-dns is not deployed, and the Ingress serves plain HTTP on
+# the ALB's own *.elb.amazonaws.com name.
+
+locals {
+  dns_enabled = var.hosted_zone_name != ""
+}
 
 data "aws_route53_zone" "this" {
+  count        = local.dns_enabled ? 1 : 0
   name         = var.hosted_zone_name
   private_zone = false
 }
 
 resource "aws_acm_certificate" "app" {
+  count             = local.dns_enabled ? 1 : 0
   domain_name       = var.app_hostname
   validation_method = "DNS"
   tags              = local.tags
@@ -110,14 +120,14 @@ resource "aws_acm_certificate" "app" {
 
 resource "aws_route53_record" "app_validation" {
   for_each = {
-    for o in aws_acm_certificate.app.domain_validation_options : o.domain_name => {
+    for o in flatten(aws_acm_certificate.app[*].domain_validation_options) : o.domain_name => {
       name   = o.resource_record_name
       type   = o.resource_record_type
       record = o.resource_record_value
     }
   }
 
-  zone_id         = data.aws_route53_zone.this.zone_id
+  zone_id         = data.aws_route53_zone.this[0].zone_id
   name            = each.value.name
   type            = each.value.type
   records         = [each.value.record]
@@ -126,7 +136,8 @@ resource "aws_route53_record" "app_validation" {
 }
 
 resource "aws_acm_certificate_validation" "app" {
-  certificate_arn         = aws_acm_certificate.app.arn
+  count                   = local.dns_enabled ? 1 : 0
+  certificate_arn         = aws_acm_certificate.app[0].arn
   validation_record_fqdns = [for r in aws_route53_record.app_validation : r.fqdn]
 }
 
@@ -142,9 +153,9 @@ module "platform" {
   vpc_id                   = module.network.vpc_id
   vpc_cidr                 = module.network.vpc_cidr
   hosted_zone_name         = var.hosted_zone_name
-  hosted_zone_arn          = data.aws_route53_zone.this.arn
+  hosted_zone_arn          = one(data.aws_route53_zone.this[*].arn)
   app_hostname             = var.app_hostname
-  acm_certificate_arn      = aws_acm_certificate_validation.app.certificate_arn
+  acm_certificate_arn      = one(aws_acm_certificate_validation.app[*].certificate_arn)
   app_secret_name          = module.data.app_secret_name
   db_master_secret_arn     = module.data.db_master_secret_arn
   readable_secret_arns     = [module.data.app_secret_arn, module.data.db_master_secret_arn]

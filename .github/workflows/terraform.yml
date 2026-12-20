@@ -38,6 +38,10 @@ env:
   TF_VAR_github_owner: ${{ github.repository_owner }}
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
   TF_VAR_hosted_zone_name: ${{ vars.HOSTED_ZONE_NAME }}
+  # JSON map of extra EKS cluster admins (e.g. the operator's IAM user or SSO
+  # role). CI must pass the same value as a local apply, or the next CI apply
+  # removes that access entry.
+  TF_VAR_human_admin_role_arns: ${{ vars.HUMAN_ADMIN_ROLE_ARNS || '{}' }}
 
 jobs:
   static:

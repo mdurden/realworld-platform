@@ -3,8 +3,8 @@
 # account-specific and therefore never committed.
 environment: dev
 awsRegion: us-east-1
-hostname: ""            # e.g. conduit-dev.example.com
-certificateArn: ""      # ACM certificate for hostname
+hostname: ""            # e.g. conduit-dev.example.com; "" = no domain, HTTP only
+certificateArn: ""      # ACM certificate for hostname (required with a hostname)
 vpcCidr: ""             # used by NetworkPolicy to admit ALB traffic
 albLogsBucket: ""       # ALB access log destination ("" disables)
 imageRegistry: ""       # <account>.dkr.ecr.<region>.amazonaws.com

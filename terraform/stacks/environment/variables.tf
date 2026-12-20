@@ -107,13 +107,20 @@ variable "backup_copy_vault_arn" {
 # --- DNS / GitOps / ops ---
 
 variable "hosted_zone_name" {
-  description = "Existing public Route 53 hosted zone, e.g. example.com."
+  description = "Existing public Route 53 hosted zone, e.g. example.com. Empty disables DNS and TLS: the app is served over HTTP on the ALB's own DNS name."
   type        = string
+  default     = ""
 }
 
 variable "app_hostname" {
-  description = "Public hostname of the app, inside hosted_zone_name."
+  description = "Public hostname of the app, inside hosted_zone_name. Empty when hosted_zone_name is empty."
   type        = string
+  default     = ""
+
+  validation {
+    condition     = (var.app_hostname == "") == (var.hosted_zone_name == "")
+    error_message = "Set app_hostname and hosted_zone_name together, or leave both empty."
+  }
 }
 
 variable "gitops_repo_url" {

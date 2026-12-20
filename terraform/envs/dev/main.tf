@@ -45,7 +45,7 @@ module "environment" {
   backup_retention_days = 7
 
   hosted_zone_name = var.hosted_zone_name
-  app_hostname     = "conduit-dev.${var.hosted_zone_name}"
+  app_hostname     = var.hosted_zone_name == "" ? "" : "conduit-dev.${var.hosted_zone_name}"
   gitops_repo_url  = "https://github.com/${var.github_owner}/realworld-platform.git"
   gitops_revision  = "main"
   argocd_ha        = false

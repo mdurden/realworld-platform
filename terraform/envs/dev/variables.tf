@@ -16,12 +16,13 @@ variable "github_owner" {
 }
 
 variable "hosted_zone_name" {
-  description = "Existing public Route 53 zone, e.g. example.com."
+  description = "Existing public Route 53 zone, e.g. example.com. Empty: no domain, the app is served over plain HTTP on the load balancer's own DNS name (see docs/known-gaps.md)."
   type        = string
+  default     = ""
 }
 
 variable "human_admin_role_arns" {
-  description = "IAM roles (e.g. an SSO admin role) that get cluster-admin in addition to the Terraform apply role."
+  description = "IAM roles or users (e.g. an SSO admin role, or the operator who runs a local apply) that get cluster-admin in addition to the Terraform apply role."
   type        = map(string)
   default     = {}
 }

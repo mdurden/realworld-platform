@@ -78,7 +78,11 @@ docs/                   architecture, ADRs, runbook, known gaps
 ### Prerequisites
 
 - An AWS account and an admin session for the one-time steps (`aws sts get-caller-identity` works).
-- A public Route 53 hosted zone in that account (e.g. `example.com`).
+- Optional: a public Route 53 hosted zone in that account (e.g. `example.com`).
+  With one, the app gets `https://conduit-dev.<zone>` with an ACM certificate
+  and a DNS record managed by external-dns. Without one, leave
+  `hosted_zone_name` empty: the app is served over plain HTTP on the load
+  balancer's own `*.elb.amazonaws.com` name (see [known gaps](docs/known-gaps.md)).
 - Terraform >= 1.10, AWS CLI v2, kubectl, Helm (only for local validation).
 - A GitHub account or organization holding the three repositories.
 
@@ -122,9 +126,10 @@ make output ENV=global             # role ARNs, ECR registry, perf bucket
 | Kind | Name | Value |
 |---|---|---|
 | Variable | `TF_STATE_BUCKET` | `conduit-tfstate-<account-id>` |
-| Variable | `HOSTED_ZONE_NAME` | e.g. `example.com` |
+| Variable | `HOSTED_ZONE_NAME` | e.g. `example.com`; leave unset if you have no domain |
 | Variable | `AWS_TF_PLAN_ROLE_ARN` | output `tf_plan_role_arn` |
 | Variable | `AWS_TF_APPLY_ROLE_ARN` | output `tf_apply_role_arn` |
+| Variable | `HUMAN_ADMIN_ROLE_ARNS` | optional JSON map of extra cluster admins, e.g. `{"me":"arn:aws:iam::<account>:user/me"}`; keep it equal to `human_admin_role_arns` in your local tfvars |
 | Environments | `dev`, `prod` | `prod` with required reviewers; restrict both to `main` |
 
 **`conduit-api` and `conduit-web`** repositories:
@@ -134,7 +139,7 @@ make output ENV=global             # role ARNs, ECR registry, perf bucket
 | Variable | `AWS_CI_ROLE_ARN` | output `ci_role_arn` |
 | Variable | `GITOPS_APP_CLIENT_ID` | client ID of the GitHub App below |
 | Secret | `GITOPS_APP_PRIVATE_KEY` | private key of the GitHub App below |
-| Variable | `DEV_BASE_URL` (api only) | `https://conduit-dev.<zone>` |
+| Variable | `DEV_BASE_URL` (api only) | `https://conduit-dev.<zone>`, or without a domain the output of `make app-url ENV=dev` (set after the first dev deploy) |
 | Variable | `PERF_RESULTS_BUCKET` (api only) | output `perf_results_bucket` |
 
 **GitHub App for GitOps commits:** create an app with *Contents: read and
@@ -149,6 +154,7 @@ cp terraform/envs/dev/terraform.tfvars.example terraform/envs/dev/terraform.tfva
 make plan apply ENV=dev            # ~25 min: VPC, EKS, RDS, Valkey, Backup, Argo CD
 make kubeconfig ENV=dev
 kubectl get applications -n argocd # add-ons sync first, then conduit
+make app-url ENV=dev               # https://conduit-dev.<zone>, or http://<alb>.elb.amazonaws.com without a domain
 ```
 
 After the first apply, CI owns changes: a PR plans every stack, and a merge

@@ -1,6 +1,8 @@
 # One ApplicationSet per add-on. The cluster generator
 # reads the Argo CD cluster Secret written by Terraform, so account-specific
 # values (VPC ID, region, ARNs) come from its annotations, not from Git.
+# external-dns is deployed only to clusters with a domain
+# (label enable_external_dns=true).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -16,6 +18,8 @@ spec:
         matchExpressions:
         - key: environment
           operator: Exists
+        matchLabels:
+          enable_external_dns: "true"
   template:
     metadata:
       name: external-dns

@@ -26,9 +26,12 @@ module "external_dns" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.12"
 
+  # Only with a domain; external-dns is not deployed without one.
+  create = var.hosted_zone_name != ""
+
   name                          = "${var.cluster_name}-external-dns"
   attach_external_dns_policy    = true
-  external_dns_hosted_zone_arns = [var.hosted_zone_arn]
+  external_dns_hosted_zone_arns = compact([var.hosted_zone_arn])
 
   associations = {
     this = {

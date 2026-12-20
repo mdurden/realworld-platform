@@ -11,7 +11,7 @@ output "cluster_certificate_authority_data" {
 }
 
 output "app_url" {
-  value = "https://${var.app_hostname}"
+  value = local.dns_enabled ? "https://${var.app_hostname}" : "No domain: the load balancer is created by the cluster, run `make app-url ENV=${var.environment}`"
 }
 
 output "vpc_id" {

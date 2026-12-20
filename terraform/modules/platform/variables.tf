@@ -22,12 +22,14 @@ variable "vpc_cidr" {
   type = string
 }
 
+# All four are empty (null for the ARNs) when the environment has no domain.
 variable "hosted_zone_name" {
   type = string
 }
 
 variable "hosted_zone_arn" {
-  type = string
+  type    = string
+  default = null
 }
 
 variable "app_hostname" {
@@ -35,7 +37,8 @@ variable "app_hostname" {
 }
 
 variable "acm_certificate_arn" {
-  type = string
+  type    = string
+  default = null
 }
 
 variable "app_secret_name" {

@@ -47,6 +47,10 @@ jobs:
             helm lint --strict charts/conduit "${args[@]}"
             helm template conduit charts/conduit --namespace conduit "${args[@]}" > "rendered/conduit-${env}.yaml"
           done
+          # Environment without a domain: HTTP-only Ingress, no host rule.
+          args=(-f gitops/apps/conduit/values-dev.yaml -f charts/conduit/ci/fixture-values.yaml --set environment=dev --set hostname= --set certificateArn=)
+          helm lint --strict charts/conduit "${args[@]}"
+          helm template conduit charts/conduit --namespace conduit "${args[@]}" > rendered/conduit-dev-no-domain.yaml
           helm template cluster-config gitops/cluster-config --set backupPlan=conduit-ci > rendered/cluster-config.yaml
 
       - name: kubeconform

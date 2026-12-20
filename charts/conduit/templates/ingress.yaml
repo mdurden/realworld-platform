@@ -10,27 +10,34 @@ metadata:
     {{- include "conduit.labels" . | nindent 4 }}
   annotations:
     # One internet-facing ALB, provisioned by the AWS Load Balancer Controller.
-    # TLS terminates at the ALB with the ACM certificate; HTTP redirects to
-    # HTTPS. Targets are pod IPs (no NodePort hop).
+    # Targets are pod IPs (no NodePort hop).
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/group.name: {{ printf "conduit-%s" .Values.environment | quote }}
+    {{- if .Values.hostname }}
+    # TLS terminates at the ALB with the ACM certificate; HTTP redirects to
+    # HTTPS.
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
     alb.ingress.kubernetes.io/ssl-redirect: "443"
-    alb.ingress.kubernetes.io/certificate-arn: {{ required "certificateArn is required" .Values.certificateArn | quote }}
+    alb.ingress.kubernetes.io/certificate-arn: {{ required "certificateArn is required with a hostname" .Values.certificateArn | quote }}
     alb.ingress.kubernetes.io/ssl-policy: {{ .Values.ingress.sslPolicy | quote }}
+    {{- else }}
+    # No domain: plain HTTP on the ALB's own DNS name (see docs/known-gaps.md).
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    {{- end }}
     alb.ingress.kubernetes.io/load-balancer-attributes: {{ join "," $attrs | quote }}
     alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
     {{- with .Values.ingress.wafAclArn }}
     alb.ingress.kubernetes.io/wafv2-acl-arn: {{ . | quote }}
     {{- end }}
+    {{- with .Values.hostname }}
     # ExternalDNS creates the Route 53 alias record for this host.
-    external-dns.alpha.kubernetes.io/hostname: {{ .Values.hostname | quote }}
+    external-dns.alpha.kubernetes.io/hostname: {{ . | quote }}
+    {{- end }}
 spec:
   ingressClassName: alb
   rules:
-    - host: {{ required "hostname is required" .Values.hostname | quote }}
-      http:
+    - http:
         paths:
           - path: /api
             pathType: Prefix
@@ -54,3 +61,6 @@ spec:
                 name: conduit-web
                 port:
                   name: http
+      {{- with .Values.hostname }}
+      host: {{ . | quote }}
+      {{- end }}

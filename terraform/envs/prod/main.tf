@@ -47,7 +47,7 @@ module "environment" {
   # backup_copy_vault_arn = "arn:aws:backup:us-west-2:<account>:backup-vault:conduit-prod-dr"
 
   hosted_zone_name = var.hosted_zone_name
-  app_hostname     = "conduit.${var.hosted_zone_name}"
+  app_hostname     = var.hosted_zone_name == "" ? "" : "conduit.${var.hosted_zone_name}"
   gitops_repo_url  = "https://github.com/${var.github_owner}/realworld-platform.git"
   gitops_revision  = "main"
   argocd_ha        = true
