@@ -115,6 +115,10 @@ DynamoDB table is needed.
 
 ```bash
 echo 'github_owner = "<your-github-account>"' > terraform/global/terraform.tfvars
+# If GitHub sends immutable OIDC subjects ("use_immutable_subject": true in
+# gh api repos/<owner>/realworld-platform/actions/oidc/customization/sub),
+# also pin the numeric owner ID. CI passes the same value automatically.
+echo "github_owner_id = $(gh api users/<your-github-account> --jq .id)" >> terraform/global/terraform.tfvars
 make plan apply ENV=global
 make output ENV=global             # role ARNs, ECR registry, perf bucket
 ```

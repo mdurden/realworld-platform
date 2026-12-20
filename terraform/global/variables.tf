@@ -13,6 +13,16 @@ variable "github_owner" {
   type        = string
 }
 
+variable "github_owner_id" {
+  description = <<-EOT
+    Numeric ID of github_owner (gh api users/<owner> --jq .id). Set it when the
+    repositories use immutable OIDC subjects (repo:<owner>@<id>/<repo>@<id>:...),
+    GitHub's newer format; null keeps the name-only format.
+  EOT
+  type        = number
+  default     = null
+}
+
 variable "platform_repo" {
   description = "Repository holding Terraform, GitOps manifests and the Helm chart."
   type        = string

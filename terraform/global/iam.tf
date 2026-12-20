@@ -2,6 +2,13 @@
 # access keys are stored in GitHub. Each role trusts only specific
 # repository + ref/environment combinations (the token's "sub" claim).
 #
+# Subject format. Repositories with immutable subjects get
+#   repo:<owner>@<owner-id>/<repo>@<repo-id>:<context>
+# The owner ID is pinned: if the account name were released and taken by
+# someone else, their owner ID would differ and no role would trust them. The
+# repo ID is a wildcard, since only the owner can recreate a repo under that
+# account. Without github_owner_id, the name-only format is matched exactly.
+#
 #   conduit-ci          app repos, main branch only: push images, perf results
 #   conduit-tf-plan     platform repo pull requests: read-only plan
 #   conduit-tf-apply    platform repo, GitHub environments dev/prod only
@@ -15,18 +22,26 @@ resource "aws_iam_openid_connect_provider" "github" {
 locals {
   oidc_sub = "token.actions.githubusercontent.com:sub"
   oidc_aud = "token.actions.githubusercontent.com:aud"
+
+  immutable_subjects = var.github_owner_id != null
+  # Subject prefix for one repository, e.g. repo:octo@123/app@* or repo:octo/app
+  subject = { for r in concat([var.platform_repo], var.app_repos) : r => (
+    local.immutable_subjects
+    ? "repo:${var.github_owner}@${var.github_owner_id}/${r}@*"
+    : "repo:${var.github_owner}/${r}"
+  ) }
 }
 
 data "aws_iam_policy_document" "trust" {
   for_each = {
-    ci = [for r in var.app_repos : "repo:${var.github_owner}/${r}:ref:refs/heads/main"]
+    ci = [for r in var.app_repos : "${local.subject[r]}:ref:refs/heads/main"]
     tf_plan = [
-      "repo:${var.github_owner}/${var.platform_repo}:pull_request",
-      "repo:${var.github_owner}/${var.platform_repo}:ref:refs/heads/main",
+      "${local.subject[var.platform_repo]}:pull_request",
+      "${local.subject[var.platform_repo]}:ref:refs/heads/main",
     ]
     tf_apply = [
-      "repo:${var.github_owner}/${var.platform_repo}:environment:dev",
-      "repo:${var.github_owner}/${var.platform_repo}:environment:prod",
+      "${local.subject[var.platform_repo]}:environment:dev",
+      "${local.subject[var.platform_repo]}:environment:prod",
     ]
   }
 
@@ -42,7 +57,9 @@ data "aws_iam_policy_document" "trust" {
       values   = ["sts.amazonaws.com"]
     }
     condition {
-      test     = "StringEquals"
+      # StringLike only for the repo-ID wildcard; every other character of the
+      # subject still has to match exactly.
+      test     = local.immutable_subjects ? "StringLike" : "StringEquals"
       variable = local.oidc_sub
       values   = each.value
     }
