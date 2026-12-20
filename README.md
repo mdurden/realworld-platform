@@ -4,11 +4,17 @@ Infrastructure, delivery pipeline and operations for the
 [RealWorld "Conduit"](https://github.com/gothinkster/realworld) application
 on AWS.
 
+This repository is the entry point for the solution. It is one of three
+repositories:
+
 | Repository | Contents |
 |---|---|
-| `conduit-api` (fork of `node-express-realworld-example-app`) | Express + Prisma API, Dockerfile, CI (tests, RealWorld API spec, image, perf gate) |
-| `conduit-web` (fork of `react-redux-realworld-example-app`) | React SPA served by unprivileged nginx, CI (build, image, container smoke test) |
-| `realworld-platform` (this repo) | Terraform, Argo CD GitOps config, Helm chart, platform pipelines, docs |
+| **`realworld-platform`** (this repo) | Terraform, Argo CD GitOps config, Helm chart, platform pipelines, docs |
+| [`conduit-api`](https://github.com/OWNER/conduit-api) (fork of `node-express-realworld-example-app`) | Express + Prisma API, Dockerfile, CI (tests, RealWorld API spec, image, perf gate) |
+| [`conduit-web`](https://github.com/OWNER/conduit-web) (fork of `react-redux-realworld-example-app`) | React SPA served by unprivileged nginx, CI (build, image, container smoke test) |
+
+Why three repositories rather than one:
+[ADR 0007](docs/adr/0007-repository-layout.md).
 
 Start with [docs/architecture.md](docs/architecture.md) for the diagram and the
 request, deploy and data flows. Decisions and their trade-offs are in
@@ -82,9 +88,13 @@ docs/                   architecture, ADRs, runbook, known gaps
    `gothinkster/react-redux-realworld-example-app` as `conduit-web`, and push
    the `devops-platform` branch of each to `main`.
 2. Create `realworld-platform` from this directory.
-3. In both app repos' `.github/workflows/ci.yml`, replace `OWNER` in
-   `uses: OWNER/realworld-platform/...` with your GitHub account or
-   organization.
+3. Replace `OWNER` with your GitHub account or organization in both app
+   repos' `.github/workflows/ci.yml` (`uses: OWNER/realworld-platform/...`).
+   Also replace it in the repository links in all three READMEs.
+4. If `realworld-platform` is private, allow the app repos to use its
+   workflows: *Settings → Actions → General → Access → Accessible from
+   repositories owned by the user*. Without this, the app repos cannot call
+   `update-image-tag.yml`.
 
 ### 2. State bucket (once per account)
 
@@ -211,6 +221,7 @@ does not fail a build. Each run's results are kept in S3 for trending. See
 | Image tags in Git, promotion by pull request | Every deploy is a reviewed, revertible commit; prod never builds | [0004](docs/adr/0004-promotion.md) |
 | Prometheus/Grafana in-cluster, logs in CloudWatch | Metrics need PromQL and dashboards as code; logs need to outlive the cluster | [0005](docs/adr/0005-observability.md) |
 | One stack composed by thin per-env roots | Dev and prod differ only in explicit sizing/HA inputs, never in structure | [0006](docs/adr/0006-terraform-layout.md) |
+| Separate repos for each app and for the platform | Deploy config is versioned apart from code; app CI can change only image tags | [0007](docs/adr/0007-repository-layout.md) |
 
 ## Known gaps
 
