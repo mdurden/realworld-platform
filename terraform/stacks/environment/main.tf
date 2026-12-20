@@ -49,21 +49,21 @@ module "eks" {
 module "data" {
   source = "../../modules/data"
 
-  name                       = local.name
-  vpc_id                     = module.network.vpc_id
-  db_subnet_group_name       = module.network.database_subnet_group_name
-  database_subnet_ids        = module.network.database_subnet_ids
-  allowed_security_group_ids = [module.eks.node_security_group_id]
-  db_instance_class          = var.db_instance_class
-  db_multi_az                = var.db_multi_az
-  db_backup_retention_days   = var.db_backup_retention_days
-  deletion_protection        = var.deletion_protection
-  cache_node_type            = var.cache_node_type
-  cache_num_nodes            = var.cache_num_nodes
-  secret_prefix              = "${var.project}/${var.environment}"
-  backup_tags                = local.backup_tags
-  log_retention_days         = var.log_retention_days
-  tags                       = local.tags
+  name                     = local.name
+  vpc_id                   = module.network.vpc_id
+  db_subnet_group_name     = module.network.database_subnet_group_name
+  database_subnet_ids      = module.network.database_subnet_ids
+  allowed_security_groups  = { eks_nodes = module.eks.node_security_group_id }
+  db_instance_class        = var.db_instance_class
+  db_multi_az              = var.db_multi_az
+  db_backup_retention_days = var.db_backup_retention_days
+  deletion_protection      = var.deletion_protection
+  cache_node_type          = var.cache_node_type
+  cache_num_nodes          = var.cache_num_nodes
+  secret_prefix            = "${var.project}/${var.environment}"
+  backup_tags              = local.backup_tags
+  log_retention_days       = var.log_retention_days
+  tags                     = local.tags
 }
 
 module "observability" {

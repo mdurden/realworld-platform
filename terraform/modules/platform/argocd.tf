@@ -67,7 +67,7 @@ resource "kubernetes_secret_v1" "in_cluster" {
       environment          = var.environment
       hosted_zone_name     = var.hosted_zone_name
       app_hostname         = var.app_hostname
-      acm_certificate_arn  = coalesce(var.acm_certificate_arn, "")
+      acm_certificate_arn  = var.acm_certificate_arn == null ? "" : var.acm_certificate_arn
       app_secret_name      = var.app_secret_name
       db_master_secret_arn = var.db_master_secret_arn
       alerts_topic_arn     = var.alerts_topic_arn

@@ -14,9 +14,13 @@ variable "database_subnet_ids" {
   type = list(string)
 }
 
-variable "allowed_security_group_ids" {
-  description = "Security groups allowed to connect to the database and cache (the EKS node group)."
-  type        = list(string)
+variable "allowed_security_groups" {
+  description = <<-EOT
+    Security groups allowed to connect to the database and cache, keyed by a
+    static name (e.g. { eks_nodes = <sg id> }). A map, not a list, because the
+    IDs are usually unknown until apply and for_each keys must be known at plan.
+  EOT
+  type        = map(string)
 }
 
 variable "postgres_version" {
