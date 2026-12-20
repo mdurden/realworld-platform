@@ -1,0 +1,58 @@
+# One ApplicationSet per add-on. The cluster generator
+# reads the Argo CD cluster Secret written by Terraform, so account-specific
+# values (VPC ID, region, ARNs) come from its annotations, not from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addon-cluster-autoscaler
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - clusters:
+      selector:
+        matchExpressions:
+        - key: environment
+          operator: Exists
+  template:
+    metadata:
+      name: cluster-autoscaler
+      labels:
+        component: addon
+    spec:
+      project: platform
+      sources:
+      - repoURL: https://kubernetes.github.io/autoscaler
+        chart: cluster-autoscaler
+        targetRevision: 9.61.0
+        helm:
+          releaseName: cluster-autoscaler
+          valueFiles:
+          - $values/gitops/addons/cluster-autoscaler/values.yaml
+          - $values/gitops/addons/cluster-autoscaler/values-{{.metadata.labels.environment}}.yaml
+          ignoreMissingValueFiles: true
+          valuesObject:
+            autoDiscovery:
+              clusterName: '{{.metadata.annotations.cluster_name}}'
+            awsRegion: '{{.metadata.annotations.aws_region}}'
+      - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+        targetRevision: '{{.metadata.annotations.gitops_revision}}'
+        ref: values
+      destination:
+        server: '{{.server}}'
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

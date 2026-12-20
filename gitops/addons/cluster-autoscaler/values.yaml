@@ -1,0 +1,14 @@
+# autoDiscovery.clusterName and awsRegion: from the ApplicationSet.
+# Discovers the EKS managed node groups through their ASG tags.
+cloudProvider: aws
+rbac:
+  serviceAccount:
+    create: true
+    name: cluster-autoscaler # bound to an EKS Pod Identity role
+extraArgs:
+  # One node group per AZ: keep them balanced so zonal spread and zonal EBS
+  # volumes keep working.
+  balance-similar-node-groups: true
+  expander: least-waste
+  skip-nodes-with-system-pods: false
+  scale-down-utilization-threshold: 0.6

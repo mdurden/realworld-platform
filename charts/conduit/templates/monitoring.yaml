@@ -1,0 +1,95 @@
+{{- if .Values.monitoring.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: conduit-api
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  selector:
+    matchLabels:
+      {{- include "conduit.selector" (dict "root" . "component" "api") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+{{- end }}
+{{- if .Values.monitoring.prometheusRules }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: conduit
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: conduit-api.slo
+      rules:
+        - record: conduit:http_requests:rate5m
+          expr: sum by (route, status_code) (rate(http_request_duration_seconds_count{job="conduit-api"}[5m]))
+        - record: conduit:http_latency_p95:5m
+          expr: histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{job="conduit-api"}[5m])))
+    - name: conduit-api.alerts
+      rules:
+        - alert: ConduitApiDown
+          expr: sum(up{job="conduit-api"}) == 0 or absent(up{job="conduit-api"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: No conduit-api target is up ({{ .Values.environment }})
+            runbook: docs/runbook.md#api-down
+        - alert: ConduitApiHighErrorRate
+          expr: |
+            sum(rate(http_request_duration_seconds_count{job="conduit-api",status_code=~"5.."}[5m]))
+              / sum(rate(http_request_duration_seconds_count{job="conduit-api"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: More than 5% of API requests are failing ({{ .Values.environment }})
+            runbook: docs/runbook.md#high-error-rate
+        - alert: ConduitApiHighLatency
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="conduit-api"}[5m]))) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: API p95 latency above 500 ms ({{ .Values.environment }})
+            runbook: docs/runbook.md#high-latency
+        - alert: ConduitApiEventLoopLag
+          expr: max(nodejs_eventloop_lag_p99_seconds{job="conduit-api"}) > 0.2
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Node.js event loop p99 lag above 200 ms (CPU-bound or blocking code)
+            runbook: docs/runbook.md#high-latency
+        - alert: ConduitPodsRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}"}[15m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ "{{ $labels.pod }}" }} restarted more than twice in 15 minutes"
+            runbook: docs/runbook.md#crashloop
+{{- end }}
+{{- if .Values.monitoring.dashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conduit-dashboard
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+    # Picked up by the Grafana dashboard sidecar (kube-prometheus-stack).
+    grafana_dashboard: "1"
+data:
+  conduit.json: |-
+{{ .Files.Get "dashboards/conduit.json" | indent 4 }}
+{{- end }}

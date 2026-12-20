@@ -1,0 +1,208 @@
+# Terraform pipeline for global + per-environment stacks.
+#
+#   pull_request : fmt, validate, tflint, checkov; then a read-only plan of
+#                  every stack (OIDC role conduit-tf-plan) in the job summary
+#   push to main : apply global + dev automatically (GitHub environment
+#                  "dev"), then prod after a required reviewer approves the
+#                  GitHub environment "prod"
+#   schedule     : nightly plan of every stack; fails if live infrastructure
+#                  has drifted from code
+#
+# terraform/bootstrap (state bucket) is applied by hand once; see README.
+
+name: terraform
+
+on:
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["terraform/**", ".github/workflows/terraform.yml"]
+  schedule:
+    - cron: "0 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a running apply; queue instead.
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_github_owner: ${{ github.repository_owner }}
+  TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+  TF_VAR_hosted_zone_name: ${{ vars.HOSTED_ZONE_NAME }}
+
+jobs:
+  static:
+    name: static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff terraform
+
+      - name: terraform validate (every root and module)
+        run: |
+          set -euo pipefail
+          for dir in terraform/bootstrap terraform/global terraform/envs/dev terraform/envs/prod \
+                     terraform/stacks/environment terraform/modules/*; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+
+      - name: tflint
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --chdir terraform
+
+      - name: checkov
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
+        with:
+          directory: terraform
+          framework: terraform
+          config_file: .checkov.yaml
+
+  plan:
+    name: plan ${{ matrix.stack }}
+    needs: static
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [global, envs/dev, envs/prod]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: init
+        run: |
+          terraform -chdir=terraform/${{ matrix.stack }} init \
+            -backend-config="bucket=${TF_VAR_state_bucket}" \
+            -backend-config="region=${AWS_REGION}"
+
+      - name: plan
+        id: plan
+        # The plan role cannot write the lock file, and a plan changes nothing.
+        run: |
+          set +e
+          terraform -chdir=terraform/${{ matrix.stack }} plan -lock=false -detailed-exitcode -no-color -out=tfplan > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Plan: ${{ matrix.stack }}"
+            echo '```'
+            grep -E '^(Plan:|No changes|Error)' plan.txt || true
+            echo '```'
+            echo '<details><summary>Full plan</summary>'
+            echo
+            echo '```hcl'
+            tail -c 60000 plan.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 0 = no changes, 2 = changes, 1 = error
+          [ "$code" -ne 1 ]
+
+      - name: fail on drift (scheduled run)
+        if: github.event_name == 'schedule' && steps.plan.outputs.exitcode == '2'
+        run: |
+          echo "::error::Drift detected in ${{ matrix.stack }}: live infrastructure differs from main."
+          exit 1
+
+  apply-dev:
+    name: apply global + dev
+    needs: static
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: apply
+        run: |
+          set -euo pipefail
+          for stack in global envs/dev; do
+            echo "::group::$stack"
+            terraform -chdir=terraform/$stack init \
+              -backend-config="bucket=${TF_VAR_state_bucket}" -backend-config="region=${AWS_REGION}"
+            terraform -chdir=terraform/$stack apply -auto-approve
+            echo "::endgroup::"
+          done
+
+  apply-prod:
+    name: apply prod
+    needs: apply-dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Configure required reviewers on the "prod" environment in GitHub.
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: apply
+        run: |
+          terraform -chdir=terraform/envs/prod init \
+            -backend-config="bucket=${TF_VAR_state_bucket}" -backend-config="region=${AWS_REGION}"
+          terraform -chdir=terraform/envs/prod apply -auto-approve

@@ -1,0 +1,12 @@
+# txtOwnerId, domainFilters, AWS_DEFAULT_REGION: from the ApplicationSet.
+provider:
+  name: aws
+serviceAccount:
+  create: true
+  name: external-dns # bound to an EKS Pod Identity role
+sources:
+  - ingress
+# "sync" also deletes records whose Ingress is gone; TXT ownership records
+# stop it from touching records it did not create.
+policy: sync
+registry: txt

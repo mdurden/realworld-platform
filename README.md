@@ -1,0 +1,222 @@
+# realworld-platform
+
+Infrastructure, delivery pipeline and operations for the
+[RealWorld "Conduit"](https://github.com/gothinkster/realworld) application
+on AWS.
+
+| Repository | Contents |
+|---|---|
+| `conduit-api` (fork of `node-express-realworld-example-app`) | Express + Prisma API, Dockerfile, CI (tests, RealWorld API spec, image, perf gate) |
+| `conduit-web` (fork of `react-redux-realworld-example-app`) | React SPA served by unprivileged nginx, CI (build, image, container smoke test) |
+| `realworld-platform` (this repo) | Terraform, Argo CD GitOps config, Helm chart, platform pipelines, docs |
+
+Start with [docs/architecture.md](docs/architecture.md) for the diagram and the
+request, deploy and data flows. Decisions and their trade-offs are in
+[docs/adr/](docs/adr/), the honest list of what is missing is in
+[docs/known-gaps.md](docs/known-gaps.md), and alert response is in
+[docs/runbook.md](docs/runbook.md).
+
+## What you get
+
+- **Three tiers, three AZs.** A public ALB (TLS 1.3, ACM certificate) in public
+  subnets. EKS pods (React/nginx and Node API) in private subnets. RDS
+  PostgreSQL and ElastiCache Valkey in isolated database subnets with no route
+  to the internet.
+- **Everything as code.** Terraform for AWS (VPC, EKS, RDS, ElastiCache,
+  Backup, ECR, IAM, CloudWatch, Route 53/ACM). Argo CD for everything inside
+  the cluster. One Terraform apply produces a working environment that pulls
+  the rest from Git.
+- **Continuous delivery.** A merge to `main` of either app repo tests, scans and
+  pushes an immutable image. It commits the new tag to this repo, Argo CD rolls
+  it out to dev, and CI verifies the rollout with smoke tests and a k6 load test
+  compared against the last good baseline. Prod is a reviewed pull request
+  (`promote.yml`).
+- **Security.** No static AWS keys anywhere: GitHub OIDC for CI and EKS Pod
+  Identity for workloads, each role scoped to one service account. Secrets live
+  in Secrets Manager (RDS master password managed and rotated by RDS) and reach
+  pods through External Secrets. Encryption at rest with KMS and in transit
+  (TLS to the ALB, RDS `force_ssl`, Valkey TLS + AUTH). Default-deny
+  NetworkPolicies, Pod Security "restricted", non-root read-only containers,
+  and Trivy gates.
+- **Resilience.** Multi-AZ node groups with zone spread, PDBs, HPAs and the
+  Cluster Autoscaler. RDS Multi-AZ and a Valkey replica in prod. Daily AWS
+  Backup of RDS, EBS volumes and the S3 results bucket, kept 35 days in prod,
+  on top of RDS point-in-time recovery.
+- **Observability.** Prometheus + Grafana (dashboards as code, CloudWatch data
+  source for RDS/ElastiCache). Alertmanager → SNS. Fluent Bit → CloudWatch Logs
+  with structured JSON access logs. EKS control-plane, VPC flow, ALB access and
+  RDS logs.
+
+## Repository layout
+
+```
+terraform/
+  bootstrap/            state bucket + KMS key (local state, run once)
+  global/               account-wide: ECR, GitHub OIDC + CI roles, perf-results bucket
+  modules/              network, eks, data, backup, observability, platform
+  stacks/environment/   composes the modules into one environment
+  envs/{dev,prod}/      thin roots: sizing and HA choices per environment
+gitops/
+  bootstrap/            what the Argo CD root app syncs: AppProjects + ApplicationSets
+  addons/<name>/        Helm values per add-on (values.yaml, values-<env>.yaml)
+  cluster-config/       small chart: default gp3 StorageClass tagged for AWS Backup
+  apps/conduit/         per-environment app values; CI writes image tags here
+charts/conduit/         Helm chart for the application (api, web, ingress, secrets,
+                        migrations, network policies, monitoring, dashboard)
+.github/workflows/      terraform, gitops-validate, update-image-tag (reusable), promote
+docs/                   architecture, ADRs, runbook, known gaps
+```
+
+## Setup
+
+### Prerequisites
+
+- An AWS account and an admin session for the one-time steps (`aws sts get-caller-identity` works).
+- A public Route 53 hosted zone in that account (e.g. `example.com`).
+- Terraform >= 1.10, AWS CLI v2, kubectl, Helm (only for local validation).
+- A GitHub account or organization holding the three repositories.
+
+### 1. Forks and placeholders
+
+1. Fork `gothinkster/node-express-realworld-example-app` as `conduit-api` and
+   `gothinkster/react-redux-realworld-example-app` as `conduit-web`, and push
+   the `devops-platform` branch of each to `main`.
+2. Create `realworld-platform` from this directory.
+3. In both app repos' `.github/workflows/ci.yml`, replace `OWNER` in
+   `uses: OWNER/realworld-platform/...` with your GitHub account or
+   organization.
+
+### 2. State bucket (once per account)
+
+```bash
+make bootstrap                     # creates conduit-tfstate-<account-id> (versioned, KMS, TLS-only)
+```
+
+All other stacks use this bucket with S3 native locking (`use_lockfile`), so no
+DynamoDB table is needed.
+
+### 3. Global stack
+
+```bash
+echo 'github_owner = "<your-github-account>"' > terraform/global/terraform.tfvars
+make plan apply ENV=global
+make output ENV=global             # role ARNs, ECR registry, perf bucket
+```
+
+### 4. GitHub configuration
+
+**`realworld-platform`** repository:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `TF_STATE_BUCKET` | `conduit-tfstate-<account-id>` |
+| Variable | `HOSTED_ZONE_NAME` | e.g. `example.com` |
+| Variable | `AWS_TF_PLAN_ROLE_ARN` | output `tf_plan_role_arn` |
+| Variable | `AWS_TF_APPLY_ROLE_ARN` | output `tf_apply_role_arn` |
+| Environments | `dev`, `prod` | `prod` with required reviewers; restrict both to `main` |
+
+**`conduit-api` and `conduit-web`** repositories:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `AWS_CI_ROLE_ARN` | output `ci_role_arn` |
+| Variable | `GITOPS_APP_CLIENT_ID` | client ID of the GitHub App below |
+| Secret | `GITOPS_APP_PRIVATE_KEY` | private key of the GitHub App below |
+| Variable | `DEV_BASE_URL` (api only) | `https://conduit-dev.<zone>` |
+| Variable | `PERF_RESULTS_BUCKET` (api only) | output `perf_results_bucket` |
+
+**GitHub App for GitOps commits:** create an app with *Contents: read and
+write* and install it on `realworld-platform` only. App tokens are short-lived
+and scoped to that one repository. Unlike `GITHUB_TOKEN`, their pushes trigger
+workflows, so `gitops-validate` runs on every tag bump.
+
+### 5. Environments
+
+```bash
+cp terraform/envs/dev/terraform.tfvars.example terraform/envs/dev/terraform.tfvars   # edit
+make plan apply ENV=dev            # ~25 min: VPC, EKS, RDS, Valkey, Backup, Argo CD
+make kubeconfig ENV=dev
+kubectl get applications -n argocd # add-ons sync first, then conduit
+```
+
+After the first apply, CI owns changes: a PR plans every stack, and a merge
+to `main` applies global and dev, then prod after approval. `ENV=prod` works
+the same way locally.
+
+Until the first image build, the conduit Application is degraded because
+`api.image.tag` is empty. Push to `main` in each app repo, or run its workflow,
+to deploy.
+
+### 6. Access
+
+```bash
+make argocd ENV=dev                # http://localhost:8080   (make argocd-password ENV=dev)
+make grafana ENV=dev               # http://localhost:3000   (make grafana-password ENV=dev)
+```
+
+Neither UI is exposed publicly. Access is `kubectl port-forward`, which is
+gated by EKS access entries (IAM).
+
+### Teardown
+
+```bash
+make destroy ENV=prod              # prod has deletion protection; set deletion_protection = false and apply first
+make destroy ENV=dev
+make destroy ENV=global            # ECR repos must be empty or force-deleted
+```
+
+`destroy` first deletes the Argo CD Applications that create AWS resources
+outside Terraform (the ALB and its DNS record, and the EBS volumes). Those
+resources would otherwise block VPC deletion or be orphaned. The state bucket
+has `prevent_destroy` and is kept on purpose.
+
+Rough cost of dev when running: EKS control plane, one NAT gateway, an ALB,
+3 spot `t3.large` nodes, and `db.t4g.micro` / `cache.t4g.micro`. That comes to
+about USD 200–300 per month, so tear it down when idle. Prod at the configured
+sizes costs several times that.
+
+## Delivery pipeline
+
+```
+conduit-api / conduit-web  (push to main)
+  ├─ test      lint · unit tests · build · prisma migrate · RealWorld API spec (Hurl)      [api]
+  │            build · container smoke test (healthz, SPA routing, headers)                [web]
+  ├─ image     docker build → Trivy (fail on HIGH/CRITICAL, fixable) → push to ECR (immutable, tag = git SHA)
+  ├─ deploy    reusable update-image-tag.yml → commit tag to gitops/apps/conduit/values-dev.yaml
+  │            Argo CD syncs: ExternalSecret → migration Job (hook) → rolling update behind the ALB
+  └─ verify    wait until /version reports the new SHA → Hurl smoke subset → k6 load test
+               → compare p95 and error rate with the stored baseline → fail on regression,
+                 otherwise store this run as the new baseline                              [api]
+
+realworld-platform
+  ├─ terraform.yml        PR: fmt · validate · tflint · checkov · plan per stack (in job summary)
+  │                       main: apply global + dev → approval → apply prod; nightly drift check
+  ├─ gitops-validate.yml  helm lint/template for every environment · kubeconform (with CRD schemas)
+  └─ promote.yml          copy dev image tags to prod values → pull request → merge = prod deploy
+```
+
+The performance gate flags a regression when p95 latency is more than 20% *and*
+more than 25 ms slower than the baseline, or when the error rate exceeds 1%.
+Both conditions are needed so that a 3 ms to 4 ms change on a fast endpoint
+does not fail a build. Each run's results are kept in S3 for trending. See
+`conduit-api/perf/`.
+
+## Design decisions (summary)
+
+| Decision | Why | ADR |
+|---|---|---|
+| Argo CD with the cluster Secret as the Terraform→GitOps bridge | Git holds no account-specific values; one cluster Secret carries them | [0001](docs/adr/0001-gitops-bridge.md) |
+| EKS Pod Identity instead of IRSA | No OIDC provider per cluster, simpler trust policies, roles reusable across clusters | [0002](docs/adr/0002-pod-identity.md) |
+| External Secrets + Secrets Manager; RDS-managed master password | No secret in Git, Terraform variables or CI; rotation handled by RDS | [0003](docs/adr/0003-secrets.md) |
+| Image tags in Git, promotion by pull request | Every deploy is a reviewed, revertible commit; prod never builds | [0004](docs/adr/0004-promotion.md) |
+| Prometheus/Grafana in-cluster, logs in CloudWatch | Metrics need PromQL and dashboards as code; logs need to outlive the cluster | [0005](docs/adr/0005-observability.md) |
+| One stack composed by thin per-env roots | Dev and prod differ only in explicit sizing/HA inputs, never in structure | [0006](docs/adr/0006-terraform-layout.md) |
+
+## Known gaps
+
+See [docs/known-gaps.md](docs/known-gaps.md). The most important gaps:
+
+- The Terraform apply role has `AdministratorAccess`.
+- The EKS API endpoint is public, though restricted by CIDR.
+- The app connects as the RDS master user.
+- This is a single AWS account, not one account per environment.

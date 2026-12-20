@@ -1,0 +1,24 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+terraform.tfvars
+*.auto.tfvars
+.terraform.tfstate.lock.info
+# Lock files are committed for root stacks only (bootstrap, global, envs/*);
+# modules inherit provider versions from the root that calls them.
+terraform/modules/**/.terraform.lock.hcl
+terraform/stacks/**/.terraform.lock.hcl
+
+# Helm / CI scratch
+rendered/
+charts/*/charts/
+*.tgz
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

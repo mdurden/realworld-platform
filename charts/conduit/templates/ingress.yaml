@@ -1,0 +1,56 @@
+{{- $attrs := list "routing.http.drop_invalid_header_fields.enabled=true" "idle_timeout.timeout_seconds=60" }}
+{{- if .Values.albLogsBucket }}
+{{- $attrs = concat $attrs (list "access_logs.s3.enabled=true" (printf "access_logs.s3.bucket=%s" .Values.albLogsBucket) "access_logs.s3.prefix=alb") }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: conduit
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+  annotations:
+    # One internet-facing ALB, provisioned by the AWS Load Balancer Controller.
+    # TLS terminates at the ALB with the ACM certificate; HTTP redirects to
+    # HTTPS. Targets are pod IPs (no NodePort hop).
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: {{ printf "conduit-%s" .Values.environment | quote }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: {{ required "certificateArn is required" .Values.certificateArn | quote }}
+    alb.ingress.kubernetes.io/ssl-policy: {{ .Values.ingress.sslPolicy | quote }}
+    alb.ingress.kubernetes.io/load-balancer-attributes: {{ join "," $attrs | quote }}
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+    {{- with .Values.ingress.wafAclArn }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ . | quote }}
+    {{- end }}
+    # ExternalDNS creates the Route 53 alias record for this host.
+    external-dns.alpha.kubernetes.io/hostname: {{ .Values.hostname | quote }}
+spec:
+  ingressClassName: alb
+  rules:
+    - host: {{ required "hostname is required" .Values.hostname | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: conduit-api
+                port:
+                  name: http
+          # API build version, polled by CI to detect a completed rollout.
+          - path: /version
+            pathType: Exact
+            backend:
+              service:
+                name: conduit-api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: conduit-web
+                port:
+                  name: http

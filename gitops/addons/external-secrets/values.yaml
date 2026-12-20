@@ -1,0 +1,8 @@
+installCRDs: true
+replicaCount: 2
+serviceAccount:
+  create: true
+  name: external-secrets # bound to an EKS Pod Identity role
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

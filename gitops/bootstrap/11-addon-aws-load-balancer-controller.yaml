@@ -1,0 +1,58 @@
+# One ApplicationSet per add-on. The cluster generator
+# reads the Argo CD cluster Secret written by Terraform, so account-specific
+# values (VPC ID, region, ARNs) come from its annotations, not from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addon-aws-load-balancer-controller
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - clusters:
+      selector:
+        matchExpressions:
+        - key: environment
+          operator: Exists
+  template:
+    metadata:
+      name: aws-load-balancer-controller
+      labels:
+        component: addon
+    spec:
+      project: platform
+      sources:
+      - repoURL: https://aws.github.io/eks-charts
+        chart: aws-load-balancer-controller
+        targetRevision: 3.8.0
+        helm:
+          releaseName: aws-load-balancer-controller
+          valueFiles:
+          - $values/gitops/addons/aws-load-balancer-controller/values.yaml
+          - $values/gitops/addons/aws-load-balancer-controller/values-{{.metadata.labels.environment}}.yaml
+          ignoreMissingValueFiles: true
+          valuesObject:
+            clusterName: '{{.metadata.annotations.cluster_name}}'
+            region: '{{.metadata.annotations.aws_region}}'
+            vpcId: '{{.metadata.annotations.aws_vpc_id}}'
+      - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+        targetRevision: '{{.metadata.annotations.gitops_revision}}'
+        ref: values
+      destination:
+        server: '{{.server}}'
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

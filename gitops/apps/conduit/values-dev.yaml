@@ -1,0 +1,15 @@
+# Dev overrides for charts/conduit.
+# CI rewrites the image tags on every merge to main of conduit-api /
+# conduit-web (realworld-platform/.github/workflows/update-image-tag.yml).
+api:
+  image:
+    tag: ""
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 4
+web:
+  image:
+    tag: ""
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 3

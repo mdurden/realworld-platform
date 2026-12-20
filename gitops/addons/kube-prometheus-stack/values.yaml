@@ -1,0 +1,72 @@
+# Prometheus + Alertmanager + Grafana + kube-state-metrics + node-exporter.
+# Alertmanager's SNS receiver and Grafana's CloudWatch data source are set in
+# the ApplicationSet (they need the region and topic ARN).
+
+crds:
+  enabled: true
+
+# The EKS control plane is managed by AWS and not scrapeable from the cluster.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Pick up ServiceMonitors / PrometheusRules from every namespace, not
+    # only those labelled for this Helm release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 15d
+    retentionSize: 40GB
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        memory: 3Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+
+alertmanager:
+  serviceAccount:
+    create: true
+    name: alertmanager # bound to an EKS Pod Identity role (sns:Publish)
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+grafana:
+  serviceAccount:
+    create: true
+    name: grafana # bound to an EKS Pod Identity role (CloudWatch read)
+  # Dashboards are code: ConfigMaps labelled grafana_dashboard=1 in any
+  # namespace (e.g. charts/conduit/dashboards).
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  grafana.ini:
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+    auth.anonymous:
+      enabled: false

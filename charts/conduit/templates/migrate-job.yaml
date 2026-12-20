@@ -1,0 +1,55 @@
+{{- if .Values.migrations.enabled }}
+# Schema migrations run once per sync, before the new API pods start, using
+# the same image as the API (Prisma CLI is bundled). A failed migration fails
+# the sync and leaves the previous version serving.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: conduit-migrate
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "conduit.labels" . | nindent 8 }}
+        {{- include "conduit.selector" (dict "root" . "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      # Default ServiceAccount: the Job needs no Kubernetes or AWS identity.
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "conduit.podSecurityContext" (dict "uid" 1000) | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "conduit.image" (dict "root" . "image" .Values.api.image) }}
+          command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+          env:
+            - name: HOME
+              value: /tmp
+          envFrom:
+            - secretRef:
+                name: conduit-api
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            {{- include "conduit.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+{{- end }}

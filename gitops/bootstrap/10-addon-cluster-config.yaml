@@ -1,0 +1,50 @@
+# One ApplicationSet per add-on. The cluster generator
+# reads the Argo CD cluster Secret written by Terraform, so account-specific
+# values (VPC ID, region, ARNs) come from its annotations, not from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addon-cluster-config
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - clusters:
+      selector:
+        matchExpressions:
+        - key: environment
+          operator: Exists
+  template:
+    metadata:
+      name: cluster-config
+      labels:
+        component: addon
+    spec:
+      project: platform
+      sources:
+      - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+        targetRevision: '{{.metadata.annotations.gitops_revision}}'
+        path: gitops/cluster-config
+        helm:
+          releaseName: cluster-config
+          valuesObject:
+            environment: '{{.metadata.labels.environment}}'
+            backupPlan: '{{.metadata.annotations.backup_plan}}'
+      destination:
+        server: '{{.server}}'
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

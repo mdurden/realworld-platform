@@ -1,0 +1,37 @@
+# Argo CD projects separate what platform add-ons may do from what the
+# application may do.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Cluster add-ons installed from upstream Helm charts
+  sourceRepos: ["*"]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: Application workloads. Namespaced resources in the conduit namespace only.
+  sourceRepos:
+    - "*" # narrowed to this repository in a real setup; see docs/known-gaps.md
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: conduit
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange

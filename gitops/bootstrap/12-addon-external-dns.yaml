@@ -1,0 +1,61 @@
+# One ApplicationSet per add-on. The cluster generator
+# reads the Argo CD cluster Secret written by Terraform, so account-specific
+# values (VPC ID, region, ARNs) come from its annotations, not from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addon-external-dns
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - clusters:
+      selector:
+        matchExpressions:
+        - key: environment
+          operator: Exists
+  template:
+    metadata:
+      name: external-dns
+      labels:
+        component: addon
+    spec:
+      project: platform
+      sources:
+      - repoURL: https://kubernetes-sigs.github.io/external-dns
+        chart: external-dns
+        targetRevision: 1.24.0
+        helm:
+          releaseName: external-dns
+          valueFiles:
+          - $values/gitops/addons/external-dns/values.yaml
+          - $values/gitops/addons/external-dns/values-{{.metadata.labels.environment}}.yaml
+          ignoreMissingValueFiles: true
+          valuesObject:
+            txtOwnerId: '{{.metadata.annotations.cluster_name}}'
+            domainFilters:
+            - '{{.metadata.annotations.hosted_zone_name}}'
+            env:
+            - name: AWS_DEFAULT_REGION
+              value: '{{.metadata.annotations.aws_region}}'
+      - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+        targetRevision: '{{.metadata.annotations.gitops_revision}}'
+        ref: values
+      destination:
+        server: '{{.server}}'
+        namespace: external-dns
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

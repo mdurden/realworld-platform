@@ -1,0 +1,69 @@
+# Values supplied by the Argo CD ApplicationSet from the cluster secret that
+# Terraform writes (see terraform/modules/platform/argocd.tf). They are
+# account-specific and therefore never committed.
+environment: dev
+awsRegion: us-east-1
+hostname: ""            # e.g. conduit-dev.example.com
+certificateArn: ""      # ACM certificate for hostname
+vpcCidr: ""             # used by NetworkPolicy to admit ALB traffic
+albLogsBucket: ""       # ALB access log destination ("" disables)
+imageRegistry: ""       # <account>.dkr.ecr.<region>.amazonaws.com
+
+secrets:
+  # Secrets Manager secret written by Terraform (JWT secret, cache URL, DB host)
+  appSecretName: ""
+  # Secret created and rotated by RDS (manage_master_user_password)
+  dbMasterSecretArn: ""
+  refreshInterval: 1h
+
+api:
+  image:
+    repository: conduit-api
+    tag: ""             # set by CI (git SHA)
+  replicas: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  # Prisma connection pool per pod. Keep replicas x pool below the RDS
+  # max_connections (alarmed in CloudWatch).
+  dbConnectionLimit: 5
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 384Mi
+
+web:
+  image:
+    repository: conduit-web
+    tag: ""
+  replicas: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+ingress:
+  sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+  wafAclArn: ""         # optional AWS WAFv2 web ACL
+
+migrations:
+  enabled: true
+
+networkPolicy:
+  enabled: true
+
+monitoring:
+  serviceMonitor: true
+  prometheusRules: true
+  dashboard: true

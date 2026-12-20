@@ -1,0 +1,3 @@
+environment: dev
+# AWS Backup selects resources tagged backup-plan=<backupPlan>.
+backupPlan: ""

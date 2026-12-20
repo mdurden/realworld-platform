@@ -1,0 +1,17 @@
+# Stand-in for the values the ApplicationSet injects from the cluster
+# secret. Used only by CI (helm lint / template / kubeconform).
+awsRegion: us-east-1
+hostname: conduit-ci.example.com
+certificateArn: arn:aws:acm:us-east-1:111111111111:certificate/00000000-0000-0000-0000-000000000000
+vpcCidr: 10.10.0.0/16
+albLogsBucket: conduit-ci-alb-logs-111111111111
+imageRegistry: 111111111111.dkr.ecr.us-east-1.amazonaws.com
+secrets:
+  appSecretName: conduit/ci/app
+  dbMasterSecretArn: arn:aws:secretsmanager:us-east-1:111111111111:secret:rds!db-00000000-0000-0000-0000-000000000000-AbCdEf
+api:
+  image:
+    tag: 0000000000000000000000000000000000000000
+web:
+  image:
+    tag: 0000000000000000000000000000000000000000

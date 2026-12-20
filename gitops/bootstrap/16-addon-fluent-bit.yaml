@@ -1,0 +1,73 @@
+# One ApplicationSet per add-on. The cluster generator
+# reads the Argo CD cluster Secret written by Terraform, so account-specific
+# values (VPC ID, region, ARNs) come from its annotations, not from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addon-fluent-bit
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - clusters:
+      selector:
+        matchExpressions:
+        - key: environment
+          operator: Exists
+  template:
+    metadata:
+      name: fluent-bit
+      labels:
+        component: addon
+    spec:
+      project: platform
+      sources:
+      - repoURL: https://fluent.github.io/helm-charts
+        chart: fluent-bit
+        targetRevision: 0.59.1
+        helm:
+          releaseName: fluent-bit
+          valueFiles:
+          - $values/gitops/addons/fluent-bit/values.yaml
+          - $values/gitops/addons/fluent-bit/values-{{.metadata.labels.environment}}.yaml
+          ignoreMissingValueFiles: true
+          valuesObject:
+            config:
+              outputs: |
+                [OUTPUT]
+                    Name                cloudwatch_logs
+                    Match               kube.*
+                    region              {{.metadata.annotations.aws_region}}
+                    log_group_name      {{.metadata.annotations.container_log_group}}
+                    log_stream_prefix   unknown.
+                    log_stream_template $kubernetes['namespace_name'].$kubernetes['pod_name'].$kubernetes['container_name']
+                    auto_create_group   Off
+
+                [OUTPUT]
+                    Name                cloudwatch_logs
+                    Match               host.*
+                    region              {{.metadata.annotations.aws_region}}
+                    log_group_name      {{.metadata.annotations.container_log_group}}
+                    log_stream_prefix   host.
+                    auto_create_group   Off
+      - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+        targetRevision: '{{.metadata.annotations.gitops_revision}}'
+        ref: values
+      destination:
+        server: '{{.server}}'
+        namespace: logging
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

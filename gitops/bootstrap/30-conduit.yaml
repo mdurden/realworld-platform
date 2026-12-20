@@ -1,0 +1,69 @@
+# The Conduit application (web + API) from charts/conduit in this repo.
+# Per-environment sizing and image tags: gitops/apps/conduit/values-<env>.yaml.
+# Account-specific values: annotations on the Argo CD cluster Secret.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: conduit
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - key: environment
+              operator: Exists
+  template:
+    metadata:
+      name: conduit
+      labels:
+        component: app
+    spec:
+      project: apps
+      sources:
+        - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+          targetRevision: '{{.metadata.annotations.gitops_revision}}'
+          path: charts/conduit
+          helm:
+            releaseName: conduit
+            valueFiles:
+              - $values/gitops/apps/conduit/values-{{.metadata.labels.environment}}.yaml
+            valuesObject:
+              environment: '{{.metadata.labels.environment}}'
+              awsRegion: '{{.metadata.annotations.aws_region}}'
+              hostname: '{{.metadata.annotations.app_hostname}}'
+              certificateArn: '{{.metadata.annotations.acm_certificate_arn}}'
+              vpcCidr: '{{.metadata.annotations.vpc_cidr}}'
+              albLogsBucket: '{{.metadata.annotations.alb_logs_bucket}}'
+              imageRegistry: '{{.metadata.annotations.aws_account_id}}.dkr.ecr.{{.metadata.annotations.aws_region}}.amazonaws.com'
+              secrets:
+                appSecretName: '{{.metadata.annotations.app_secret_name}}'
+                dbMasterSecretArn: '{{.metadata.annotations.db_master_secret_arn}}'
+        - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
+          targetRevision: '{{.metadata.annotations.gitops_revision}}'
+          ref: values
+      destination:
+        server: '{{.server}}'
+        namespace: conduit
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        managedNamespaceMetadata:
+          labels:
+            # Pod Security Admission: reject privileged or root pods.
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/warn: restricted
+            # Rolling updates wait until the ALB reports a new pod healthy.
+            elbv2.k8s.aws/pod-readiness-gate-inject: enabled
+        retry:
+          limit: 10
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

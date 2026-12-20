@@ -1,0 +1,53 @@
+# Promote what is running in dev to prod.
+#
+# Copies the api/web image tags from values-dev.yaml to values-prod.yaml and
+# opens a pull request. Merging it (after review) is the production deploy:
+# Argo CD in the prod cluster syncs the change. Rollback is reverting that
+# PR.
+
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Change summary for the PR description
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open promotion PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          api=$(yq '.api.image.tag' gitops/apps/conduit/values-dev.yaml)
+          web=$(yq '.web.image.tag' gitops/apps/conduit/values-dev.yaml)
+          [ -n "$api" ] && [ "$api" != "null" ] && [ -n "$web" ] && [ "$web" != "null" ] \
+            || { echo "dev has no image tags yet"; exit 1; }
+          branch="promote/${api:0:7}-${web:0:7}"
+          git switch -c "$branch"
+          yq -i ".api.image.tag = \"${api}\" | .web.image.tag = \"${web}\"" gitops/apps/conduit/values-prod.yaml
+          if git diff --quiet; then echo "prod already matches dev"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy(prod): api ${api:0:7}, web ${web:0:7}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Promote to prod: api ${api:0:7}, web ${web:0:7}" \
+            --body "Promotes the images currently running in dev (verified by smoke and performance checks in the app pipelines).
+
+          ${REASON}
+
+          Rollback: revert this PR."

@@ -1,0 +1,24 @@
+# Checkov policy for terraform/. Each skip is a deliberate decision; see
+# docs/known-gaps.md for the ones that are gaps rather than choices.
+compact: true
+quiet: true
+skip-check:
+  # S3 access logging on the ALB-logs, perf and state buckets: these are
+  # themselves log/artifact buckets; logging them recursively adds cost and
+  # no investigative value. CloudTrail data events are the better control.
+  - CKV_AWS_18
+  # Cross-region replication: covered by AWS Backup (optional cross-region
+  # copy action) rather than per-bucket CRR.
+  - CKV_AWS_144
+  # S3 event notifications are not used by any consumer.
+  - CKV2_AWS_62
+  # ALB access-log delivery only supports SSE-S3, not SSE-KMS.
+  - CKV_AWS_145
+  # CloudWatch log groups use the AWS-managed key; a CMK per log group is a
+  # known gap (cost/complexity vs. benefit for this exercise).
+  - CKV_AWS_158
+  # Log retention is 14 days (dev) / 90 days (prod) by design, not 1 year.
+  - CKV_AWS_338
+  # SNS topic without a CMK: AWS Backup and CloudWatch alarms cannot publish
+  # to topics encrypted with the AWS-managed SNS key.
+  - CKV_AWS_26

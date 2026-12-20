@@ -1,0 +1,10 @@
+# clusterName, region, vpcId: from the ApplicationSet (cluster annotations).
+replicaCount: 2
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller # bound to an EKS Pod Identity role
+podDisruptionBudget:
+  maxUnavailable: 1
+# Only Ingress/IngressClass handling is needed; leave Service type
+# LoadBalancer to its defaults.
+enableServiceMutatorWebhook: false

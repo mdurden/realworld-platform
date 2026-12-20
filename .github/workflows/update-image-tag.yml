@@ -1,0 +1,87 @@
+# Reusable workflow called by the app repositories (conduit-api,
+# conduit-web) after they push an image: records the new tag in this repo's
+# dev values file. Argo CD notices the commit and rolls it out.
+#
+# Auth: a GitHub App installed on this repository with contents:write.
+# Callers pass its client ID (variable GITOPS_APP_CLIENT_ID) and private key
+# (secret GITOPS_APP_PRIVATE_KEY) via `secrets: inherit`.
+
+name: update-image-tag
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: api or web
+        type: string
+        required: true
+      tag:
+        description: Image tag (git SHA)
+        type: string
+        required: true
+      environment:
+        description: Only dev; prod changes go through promote.yml
+        type: string
+        default: dev
+    secrets:
+      GITOPS_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate inputs
+        env:
+          COMPONENT: ${{ inputs.component }}
+          TAG: ${{ inputs.tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          [[ "$COMPONENT" =~ ^(api|web)$ ]] || { echo "bad component: $COMPONENT"; exit 1; }
+          [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "tag must be a full git SHA"; exit 1; }
+          [[ "$ENVIRONMENT" == "dev" ]] || { echo "only dev can be updated automatically"; exit 1; }
+
+      - name: Get GitOps token
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: realworld-platform
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/realworld-platform
+          token: ${{ steps.token.outputs.token }}
+          ref: main
+
+      - name: Commit new tag
+        env:
+          COMPONENT: ${{ inputs.component }}
+          TAG: ${{ inputs.tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          SOURCE: ${{ github.repository }}@${{ github.sha }}
+        run: |
+          set -euo pipefail
+          file="gitops/apps/conduit/values-${ENVIRONMENT}.yaml"
+          git config user.name "conduit-gitops[bot]"
+          git config user.email "conduit-gitops[bot]@users.noreply.github.com"
+          # The api and web pipelines can race; rebase and retry.
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase --quiet origin main
+            yq -i ".${COMPONENT}.image.tag = \"${TAG}\"" "$file"
+            if git diff --quiet; then
+              echo "already at ${TAG}"; exit 0
+            fi
+            git commit -am "deploy(${ENVIRONMENT}): ${COMPONENT} ${TAG:0:7}" -m "Source: ${SOURCE}"
+            if git push origin HEAD:main; then exit 0; fi
+            git reset --hard --quiet origin/main
+            sleep $((attempt * 3))
+          done
+          echo "could not push after 5 attempts" >&2
+          exit 1

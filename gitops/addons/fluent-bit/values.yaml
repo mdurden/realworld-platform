@@ -1,0 +1,14 @@
+# The CloudWatch [OUTPUT] sections are rendered by the ApplicationSet with
+# the region and log group from the cluster annotations.
+serviceAccount:
+  create: true
+  name: fluent-bit # bound to an EKS Pod Identity role
+# Run on every node, including tainted ones.
+tolerations:
+  - operator: Exists
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

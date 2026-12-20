@@ -1,0 +1,139 @@
+{{- $sel := dict "root" . "component" "web" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: conduit-web
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conduit-web
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+    {{- include "conduit.selector" $sel | nindent 4 }}
+spec:
+  {{- if not .Values.web.autoscaling.enabled }}
+  replicas: {{ .Values.web.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "conduit.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "conduit.labels" . | nindent 8 }}
+        {{- include "conduit.selector" $sel | nindent 8 }}
+    spec:
+      serviceAccountName: conduit-web
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "conduit.podSecurityContext" (dict "uid" 101) | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        {{- include "conduit.topologySpread" $sel | nindent 8 }}
+      containers:
+        - name: web
+          image: {{ include "conduit.image" (dict "root" . "image" .Values.web.image) }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext:
+            {{- include "conduit.containerSecurityContext" . | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            # Keep serving while the ALB deregisters this target.
+            preStop:
+              sleep:
+                seconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: conduit-web
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+    {{- include "conduit.selector" $sel | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "conduit.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: conduit-web
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "conduit.selector" $sel | nindent 6 }}
+{{- if .Values.web.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: conduit-web
+  labels:
+    {{- include "conduit.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: conduit-web
+  minReplicas: {{ .Values.web.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.web.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.web.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+{{- end }}
