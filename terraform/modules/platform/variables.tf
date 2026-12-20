@@ -51,6 +51,11 @@ variable "readable_secret_arns" {
   type        = list(string)
 }
 
+variable "secrets_kms_key_arns" {
+  description = "KMS keys that encrypt those secrets; External Secrets gets kms:Decrypt on these only."
+  type        = list(string)
+}
+
 variable "alerts_topic_arn" {
   type = string
 }

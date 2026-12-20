@@ -39,6 +39,7 @@ variable "project" {
 }
 
 data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
 
 locals {
   bucket = "${var.project}-tfstate-${data.aws_caller_identity.current.account_id}"
@@ -48,6 +49,18 @@ resource "aws_kms_key" "state" {
   description             = "Encrypts Terraform state for ${var.project}"
   enable_key_rotation     = true
   deletion_window_in_days = 30
+  # Explicit key policy: the account administers the key, and access is then
+  # granted per principal with IAM (the default policy, made visible in code).
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountAdministration"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
 }
 
 resource "aws_kms_alias" "state" {
@@ -104,6 +117,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
     filter {}
     noncurrent_version_expiration {
       noncurrent_days = 90
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
     }
   }
 }

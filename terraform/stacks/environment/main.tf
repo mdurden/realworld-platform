@@ -148,6 +148,7 @@ module "platform" {
   app_secret_name          = module.data.app_secret_name
   db_master_secret_arn     = module.data.db_master_secret_arn
   readable_secret_arns     = [module.data.app_secret_arn, module.data.db_master_secret_arn]
+  secrets_kms_key_arns     = [module.data.kms_key_arn]
   alerts_topic_arn         = module.observability.alerts_topic_arn
   container_log_group_name = module.observability.container_log_group_name
   container_log_group_arn  = module.observability.container_log_group_arn

@@ -10,6 +10,37 @@
 
 # --- PostgreSQL ----------------------------------------------------------------
 
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
+# One customer-managed key for the data tier: RDS storage, Performance
+# Insights, the RDS-managed master secret, the cache, and the app secret.
+# Access is granted per principal with IAM (External Secrets gets Decrypt on
+# this key only), and every use is logged in CloudTrail under one key.
+resource "aws_kms_key" "data" {
+  description             = "Conduit data tier ${var.name}"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  # Explicit key policy: the account administers the key, and access is then
+  # granted per principal with IAM (the default policy, made visible in code).
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountAdministration"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
+  tags = var.tags
+}
+
+resource "aws_kms_alias" "data" {
+  name          = "alias/${var.name}-data"
+  target_key_id = aws_kms_key.data.key_id
+}
+
 resource "aws_security_group" "db" {
   name_prefix = "${var.name}-db-"
   description = "PostgreSQL from EKS nodes"
@@ -77,6 +108,9 @@ resource "aws_iam_role_policy_attachment" "rds_monitoring" {
 }
 
 resource "aws_db_instance" "this" {
+  #checkov:skip=CKV_AWS_157:Multi-AZ is set per environment (db_multi_az): true in prod, false in dev to save cost.
+  #checkov:skip=CKV_AWS_293:Deletion protection is set per environment: true in prod, false in dev so it can be torn down.
+  #checkov:skip=CKV_AWS_161:The app authenticates with the RDS-managed password from Secrets Manager; IAM auth tokens expire every 15 minutes and Prisma cannot refresh them.
   identifier = var.name
 
   engine         = "postgres"
@@ -86,12 +120,14 @@ resource "aws_db_instance" "this" {
   db_name  = "conduit"
   username = "conduit_admin"
   # RDS generates and rotates the password in Secrets Manager.
-  manage_master_user_password = true
+  manage_master_user_password   = true
+  master_user_secret_kms_key_id = aws_kms_key.data.arn
 
   allocated_storage     = 20
   max_allocated_storage = var.db_max_storage_gb
   storage_type          = "gp3"
   storage_encrypted     = true
+  kms_key_id            = aws_kms_key.data.arn
 
   multi_az               = var.db_multi_az
   db_subnet_group_name   = var.db_subnet_group_name
@@ -115,6 +151,7 @@ resource "aws_db_instance" "this" {
 
   performance_insights_enabled          = true
   performance_insights_retention_period = 7
+  performance_insights_kms_key_id       = aws_kms_key.data.arn
   monitoring_interval                   = 60
   monitoring_role_arn                   = aws_iam_role.rds_monitoring.arn
   enabled_cloudwatch_logs_exports       = ["postgresql", "upgrade"]
@@ -181,6 +218,7 @@ resource "aws_elasticache_parameter_group" "cache" {
 }
 
 resource "aws_elasticache_replication_group" "this" {
+  #checkov:skip=CKV2_AWS_50:Automatic failover is set per environment (cache_num_nodes): on in prod with 2 nodes, off in dev with 1.
   replication_group_id = var.name
   description          = "Conduit read-through cache"
 
@@ -200,6 +238,7 @@ resource "aws_elasticache_replication_group" "this" {
   security_group_ids = [aws_security_group.cache.id]
 
   at_rest_encryption_enabled = true
+  kms_key_id                 = aws_kms_key.data.arn
   transit_encryption_enabled = true
   auth_token                 = random_password.cache_auth.result
 
@@ -226,9 +265,11 @@ resource "random_password" "jwt" {
 }
 
 resource "aws_secretsmanager_secret" "app" {
+  #checkov:skip=CKV2_AWS_57:Known gap, see docs/known-gaps.md (JWT_SECRET and the Valkey AUTH token). Rotating JWT_SECRET logs every user out, so it needs a two-key rollover first. The database password is rotated by RDS.
   name                    = "${var.secret_prefix}/app"
   description             = "Conduit API runtime configuration (synced to Kubernetes by External Secrets)"
   recovery_window_in_days = var.deletion_protection ? 30 : 0
+  kms_key_id              = aws_kms_key.data.arn
   tags                    = var.tags
 }
 

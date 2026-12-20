@@ -47,6 +47,8 @@ module "external_secrets" {
   name                                  = "${var.cluster_name}-external-secrets"
   attach_external_secrets_policy        = true
   external_secrets_secrets_manager_arns = var.readable_secret_arns
+  external_secrets_kms_key_arns         = var.secrets_kms_key_arns
+  external_secrets_kms_decrypt_all_keys = false
   external_secrets_create_permission    = false
 
   associations = {

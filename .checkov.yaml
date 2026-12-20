@@ -22,3 +22,7 @@ skip-check:
   # SNS topic without a CMK: AWS Backup and CloudWatch alarms cannot publish
   # to topics encrypted with the AWS-managed SNS key.
   - CKV_AWS_26
+  # Module sources pinned to a commit hash: applies to git sources. These are
+  # Terraform Registry modules, pinned by version constraint; the registry
+  # serves immutable, tagged releases.
+  - CKV_TF_1

@@ -10,6 +10,7 @@
 # otherwise through the NAT gateway(s).
 
 data "aws_availability_zones" "available" {
+  #checkov:skip=CKV_AWS_394:Only the first az_count zones are used (slice below), and AZ names sort alphabetically, so a newly added zone does not change the set.
   state = "available"
   filter {
     name   = "opt-in-status"
@@ -70,6 +71,7 @@ module "vpc" {
 # --- VPC endpoints -------------------------------------------------------------
 
 resource "aws_security_group" "endpoints" {
+  #checkov:skip=CKV2_AWS_5:Attached to the interface endpoints through the vpc-endpoints module (module.endpoints), which Checkov cannot follow.
   count = length(var.interface_endpoints) > 0 ? 1 : 0
 
   name_prefix = "${var.name}-vpce-"

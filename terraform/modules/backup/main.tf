@@ -10,12 +10,25 @@
 #     KMS-encrypted vault (optionally copied to another region)
 
 data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 
 resource "aws_kms_key" "backup" {
   description             = "AWS Backup vault ${var.name}"
   enable_key_rotation     = true
   deletion_window_in_days = 30
-  tags                    = var.tags
+  # Explicit key policy: the account administers the key, and access is then
+  # granted per principal with IAM (the default policy, made visible in code).
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountAdministration"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
+  tags = var.tags
 }
 
 resource "aws_backup_vault" "this" {

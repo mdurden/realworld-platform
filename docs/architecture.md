@@ -163,11 +163,11 @@ Sync order inside the cluster:
 
 | Data | Protection |
 |---|---|
-| PostgreSQL | KMS encryption. Automated backups with PITR (1 day in dev, 14 days in prod). AWS Backup daily snapshot (7 days in dev, 35 days in prod), with optional cross-region copy. Multi-AZ in prod. Deletion protection and a final snapshot in prod |
-| Valkey | Cache only: rebuildable, so not backed up. In-transit and at-rest encryption |
+| PostgreSQL | Encrypted with the data-tier customer-managed KMS key (storage, Performance Insights, master secret). Automated backups with PITR (1 day in dev, 14 days in prod). AWS Backup daily snapshot (7 days in dev, 35 days in prod), with optional cross-region copy. Multi-AZ in prod. Deletion protection and a final snapshot in prod |
+| Valkey | Cache only: rebuildable, so not backed up. TLS in transit; at rest with the data-tier KMS key |
 | EBS (Prometheus, Alertmanager) | Encrypted gp3. The StorageClass tags volumes `backup-plan=<env>`, so AWS Backup snapshots them daily |
-| S3 perf results | Versioned, KMS. Included in the prod backup plan |
+| S3 perf results | Versioned, KMS. Incomplete uploads aborted after 7 days. Included in the prod backup plan |
 | Terraform state | Versioned S3 with KMS, TLS-only, noncurrent versions kept 90 days, `prevent_destroy` |
-| Secrets | Secrets Manager (KMS). RDS rotates the master password. ESO refreshes on an interval |
+| Secrets | Secrets Manager, encrypted with the data-tier KMS key. External Secrets may decrypt with that key only. RDS rotates the master password. ESO refreshes on an interval |
 
 Restore procedures are in the [runbook](runbook.md#restore-the-database).

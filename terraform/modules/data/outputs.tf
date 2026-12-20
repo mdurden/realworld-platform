@@ -26,3 +26,8 @@ output "cache_replication_group_id" {
 output "cache_primary_endpoint" {
   value = aws_elasticache_replication_group.this.primary_endpoint_address
 }
+
+output "kms_key_arn" {
+  description = "Customer-managed key for the data tier; readers of the secrets need kms:Decrypt on it."
+  value       = aws_kms_key.data.arn
+}

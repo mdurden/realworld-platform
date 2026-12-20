@@ -95,4 +95,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "perf" {
       noncurrent_days = 30
     }
   }
+  rule {
+    id     = "abort-incomplete-uploads"
+    status = "Enabled"
+    filter {}
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
 }
