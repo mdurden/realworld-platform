@@ -163,13 +163,30 @@ resource "aws_cloudwatch_log_group" "cache_slowlog" {
   tags              = var.tags
 }
 
+# Own parameter group rather than default.valkey8, which cannot be changed.
+# Every key is a cache entry with a TTL, so under memory pressure any key may
+# be evicted (the default, volatile-lru, would refuse writes if keys without a
+# TTL ever filled memory).
+resource "aws_elasticache_parameter_group" "cache" {
+  name        = "${var.name}-valkey8"
+  family      = "valkey8"
+  description = "Conduit Valkey 8 cache"
+
+  parameter {
+    name  = "maxmemory-policy"
+    value = "allkeys-lru"
+  }
+
+  tags = var.tags
+}
+
 resource "aws_elasticache_replication_group" "this" {
   replication_group_id = var.name
   description          = "Conduit read-through cache"
 
   engine               = "valkey"
   engine_version       = "8.0"
-  parameter_group_name = "default.valkey8"
+  parameter_group_name = aws_elasticache_parameter_group.cache.name
   node_type            = var.cache_node_type
   port                 = 6379
 
