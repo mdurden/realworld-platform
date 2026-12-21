@@ -159,7 +159,8 @@ module "platform" {
   acm_certificate_arn      = one(aws_acm_certificate_validation.app[*].certificate_arn)
   app_secret_name          = module.data.app_secret_name
   db_master_secret_arn     = module.data.db_master_secret_arn
-  readable_secret_arns     = [module.data.app_secret_arn, module.data.db_master_secret_arn]
+  readable_secret_arns     = [module.data.app_secret_arn, module.data.db_master_secret_arn, module.data.grafana_admin_secret_arn]
+  grafana_admin_secret     = module.data.grafana_admin_secret_name
   secrets_kms_key_arns     = [module.data.kms_key_arn]
   alerts_topic_arn         = module.observability.alerts_topic_arn
   container_log_group_name = module.observability.container_log_group_name

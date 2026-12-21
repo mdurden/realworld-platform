@@ -31,3 +31,11 @@ output "kms_key_arn" {
   description = "Customer-managed key for the data tier; readers of the secrets need kms:Decrypt on it."
   value       = aws_kms_key.data.arn
 }
+
+output "grafana_admin_secret_arn" {
+  value = aws_secretsmanager_secret.grafana_admin.arn
+}
+
+output "grafana_admin_secret_name" {
+  value = aws_secretsmanager_secret.grafana_admin.name
+}

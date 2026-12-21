@@ -49,6 +49,11 @@ variable "db_master_secret_arn" {
   type = string
 }
 
+variable "grafana_admin_secret" {
+  description = "Secrets Manager secret name holding the Grafana admin login (keys username, password)."
+  type        = string
+}
+
 variable "readable_secret_arns" {
   description = "Secrets Manager ARNs External Secrets may read."
   type        = list(string)

@@ -84,7 +84,7 @@ grafana:
 	kubectl --context $(CLUSTER) -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
 
 grafana-password:
-	@kubectl --context $(CLUSTER) -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+	@kubectl --context $(CLUSTER) -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
 
 fmt:
 	terraform fmt -recursive terraform

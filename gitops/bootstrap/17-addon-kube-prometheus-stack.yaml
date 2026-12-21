@@ -61,6 +61,13 @@ spec:
                     sigv4:
                       region: '{{.metadata.annotations.aws_region}}'
             grafana:
+              # Admin login from Secrets Manager (Terraform generates it), via
+              # the ExternalSecret below. Without this the chart generates a
+              # new random password on every render and never stays in sync.
+              admin:
+                existingSecret: grafana-admin
+                userKey: admin-user
+                passwordKey: admin-password
               additionalDataSources:
               - name: CloudWatch
                 uid: cloudwatch
@@ -69,6 +76,43 @@ spec:
                 jsonData:
                   authType: default
                   defaultRegion: '{{.metadata.annotations.aws_region}}'
+            extraManifests:
+            - apiVersion: external-secrets.io/v1
+              kind: SecretStore
+              metadata:
+                name: aws-secrets-manager
+                annotations:
+                  argocd.argoproj.io/sync-wave: "-2"
+                  argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+              spec:
+                provider:
+                  aws:
+                    service: SecretsManager
+                    region: '{{.metadata.annotations.aws_region}}'
+            - apiVersion: external-secrets.io/v1
+              kind: ExternalSecret
+              metadata:
+                name: grafana-admin
+                annotations:
+                  argocd.argoproj.io/sync-wave: "-1"
+                  argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+              spec:
+                refreshInterval: 1h
+                secretStoreRef:
+                  name: aws-secrets-manager
+                  kind: SecretStore
+                target:
+                  name: grafana-admin
+                  creationPolicy: Owner
+                data:
+                - secretKey: admin-user
+                  remoteRef:
+                    key: '{{.metadata.annotations.grafana_admin_secret}}'
+                    property: username
+                - secretKey: admin-password
+                  remoteRef:
+                    key: '{{.metadata.annotations.grafana_admin_secret}}'
+                    property: password
       - repoURL: '{{.metadata.annotations.gitops_repo_url}}'
         targetRevision: '{{.metadata.annotations.gitops_revision}}'
         ref: values

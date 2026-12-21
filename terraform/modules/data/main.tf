@@ -273,6 +273,35 @@ resource "aws_secretsmanager_secret" "app" {
   tags                    = var.tags
 }
 
+# --- Grafana admin credentials ------------------------------------------------------
+#
+# Generated here and synced into the monitoring namespace by External Secrets.
+# Without it, the Grafana chart generates a random password on every render;
+# Argo CD renders without cluster access, so the Secret never matched and
+# self-heal kept replacing it (and restarting Grafana).
+
+resource "random_password" "grafana_admin" {
+  length  = 32
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "grafana_admin" {
+  #checkov:skip=CKV2_AWS_57:Grafana reads the password at start only; rotation needs a restart on change (see docs/known-gaps.md, secret rotation).
+  name                    = "${var.secret_prefix}/grafana-admin"
+  description             = "Grafana admin login (synced to Kubernetes by External Secrets)"
+  recovery_window_in_days = var.deletion_protection ? 30 : 0
+  kms_key_id              = aws_kms_key.data.arn
+  tags                    = var.tags
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_admin" {
+  secret_id = aws_secretsmanager_secret.grafana_admin.id
+  secret_string = jsonencode({
+    username = "admin"
+    password = random_password.grafana_admin.result
+  })
+}
+
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
   secret_string = jsonencode({

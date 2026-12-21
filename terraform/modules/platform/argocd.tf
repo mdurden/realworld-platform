@@ -70,6 +70,7 @@ resource "kubernetes_secret_v1" "in_cluster" {
       acm_certificate_arn  = var.acm_certificate_arn == null ? "" : var.acm_certificate_arn
       app_secret_name      = var.app_secret_name
       db_master_secret_arn = var.db_master_secret_arn
+      grafana_admin_secret = var.grafana_admin_secret
       alerts_topic_arn     = var.alerts_topic_arn
       container_log_group  = var.container_log_group_name
       alb_logs_bucket      = var.alb_logs_bucket
