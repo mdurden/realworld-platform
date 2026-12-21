@@ -3,7 +3,7 @@
 # conduit-web (realworld-platform/.github/workflows/update-image-tag.yml).
 api:
   image:
-    tag: "46604b107b3828f9f798bb14a4c84c2b53bdce13"
+    tag: "558cd0278dee5cca1445aee3d322e1a80b76d54c"
   autoscaling:
     minReplicas: 2
     maxReplicas: 4
