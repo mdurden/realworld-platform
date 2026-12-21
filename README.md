@@ -238,6 +238,12 @@ Both conditions are needed so that a 3 ms to 4 ms change on a fast endpoint
 does not fail a build. Each run's results are kept in S3 for trending. See
 `conduit-api/perf/`.
 
+The load runs from a GitHub-hosted runner, so each run also measures a control
+endpoint (`GET /version`, no database or cache work) and endpoints are compared
+on p95 minus the control p95. That cancels the runner-to-AWS network distance,
+which varies between runs: before this, a constant +27 ms on every endpoint
+failed the gate although the code had not changed.
+
 ## Design decisions (summary)
 
 | Decision | Why | ADR |
