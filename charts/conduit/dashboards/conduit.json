@@ -748,9 +748,9 @@
           "namespace": "AWS/ElastiCache",
           "metricName": "CacheHits",
           "dimensions": {
-            "ReplicationGroupId": "*"
+            "CacheClusterId": "*"
           },
-          "matchExact": false,
+          "matchExact": true,
           "statistic": "Sum",
           "region": "default",
           "queryMode": "Metrics",
@@ -769,9 +769,9 @@
           "namespace": "AWS/ElastiCache",
           "metricName": "CacheMisses",
           "dimensions": {
-            "ReplicationGroupId": "*"
+            "CacheClusterId": "*"
           },
-          "matchExact": false,
+          "matchExact": true,
           "statistic": "Sum",
           "region": "default",
           "queryMode": "Metrics",
@@ -827,9 +827,9 @@
           "namespace": "AWS/ElastiCache",
           "metricName": "EngineCPUUtilization",
           "dimensions": {
-            "ReplicationGroupId": "*"
+            "CacheClusterId": "*"
           },
-          "matchExact": false,
+          "matchExact": true,
           "statistic": "Average",
           "region": "default",
           "queryMode": "Metrics",
