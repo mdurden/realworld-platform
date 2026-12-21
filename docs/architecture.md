@@ -114,11 +114,11 @@ sequenceDiagram
   Argo->>Dev1: ExternalSecret → migration Job → rolling update
   App->>Dev1: poll /version until it reports <sha>
   App->>Dev1: smoke suite (Hurl), then k6 load test
-  App->>S3: fetch baseline, compare p95 + error rate
+  App->>S3: fetch last 5 passing runs, compare p95 (median) + error rate
   alt regression
     App-->>Dev: workflow fails (job summary shows the comparison)
   else ok
-    App->>S3: store run as new baseline
+    App->>S3: add run to the baseline window
   end
   Dev->>Ops: run promote.yml → PR copying dev tags to values-prod.yaml
   Dev->>Ops: review + merge → Argo CD (prod) syncs

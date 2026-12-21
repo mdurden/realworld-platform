@@ -218,8 +218,8 @@ conduit-api / conduit-web  (push to main)
   ├─ deploy    reusable update-image-tag.yml → commit tag to gitops/apps/conduit/values-dev.yaml
   │            Argo CD syncs: ExternalSecret → migration Job (hook) → rolling update behind the ALB
   └─ verify    wait until /version reports the new SHA → smoke suite → k6 load test
-               → compare p95 and error rate with the stored baseline → fail on regression,
-                 otherwise store this run as the new baseline                              [api]
+               → compare p95 and error rate with the median of the last 5 passing runs
+                 → fail on regression, otherwise add this run to that window               [api]
 
 realworld-platform
   ├─ terraform.yml        PR: fmt · validate · tflint · checkov · plan per stack (in job summary)
@@ -233,7 +233,8 @@ upstream API implements an older spec revision. The blocking gate is the smoke
 suite (`conduit-api/tests/smoke/api.hurl`). See [known gaps](docs/known-gaps.md).
 
 The performance gate flags a regression when p95 latency is more than 20% *and*
-more than 25 ms slower than the baseline, or when the error rate exceeds 1%.
+more than 25 ms slower than the baseline (the median of the last 5 passing
+runs), or when the error rate exceeds 1%.
 Both conditions are needed so that a 3 ms to 4 ms change on a fast endpoint
 does not fail a build. Each run's results are kept in S3 for trending. See
 `conduit-api/perf/`.
@@ -242,7 +243,12 @@ The load runs from a GitHub-hosted runner, so each run also measures a control
 endpoint (`GET /version`, no database or cache work) and endpoints are compared
 on p95 minus the control p95. That cancels the runner-to-AWS network distance,
 which varies between runs: before this, a constant +27 ms on every endpoint
-failed the gate although the code had not changed.
+failed the gate although the code had not changed. The baseline is a median
+over several runs for the same reason: with a single-run baseline, one noisy
+run (login, +27 ms, passed on re-run) was enough to fail the gate. Only runs
+with the same load profile are compared, and a failed run never joins the
+window. To accept a deliberate slowdown, delete `conduit-api/dev/baselines.json`
+in the perf bucket; the next run starts a new window.
 
 ## Design decisions (summary)
 
