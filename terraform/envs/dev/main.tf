@@ -29,7 +29,10 @@ module "environment" {
   cluster_viewer_principal_arns = {
     tf-plan = data.terraform_remote_state.global.outputs.tf_plan_role_arn
   }
-  node_instance_types = ["t3.large", "t3a.large"]
+  # The account this runs in has an organization policy (SCP) that allows
+  # instance types up to medium only; t3.large is denied. The cluster
+  # autoscaler adds nodes when pods do not fit.
+  node_instance_types = ["t3.medium", "t3a.medium"]
   node_capacity_type  = "SPOT"
   node_min_per_az     = 1
   node_max_per_az     = 3
@@ -37,11 +40,14 @@ module "environment" {
   # Data: single-AZ, small, deletable.
   db_instance_class        = "db.t4g.micro"
   db_multi_az              = false
-  db_backup_retention_days = 1
+  db_backup_retention_days = 7 # the only DB backup here while AWS Backup is off
   cache_node_type          = "cache.t4g.micro"
   cache_num_nodes          = 1
   deletion_protection      = false
 
+  # The same SCP denies AWS Backup in this account. RDS automated backups
+  # (daily, point-in-time restore) still run; see docs/known-gaps.md.
+  enable_aws_backup     = false
   backup_retention_days = 7
 
   hosted_zone_name = var.hosted_zone_name

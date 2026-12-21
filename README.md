@@ -193,7 +193,7 @@ resources would otherwise block VPC deletion or be orphaned. The state bucket
 has `prevent_destroy` and is kept on purpose.
 
 Rough cost of dev when running: EKS control plane, one NAT gateway, an ALB,
-3 spot `t3.large` nodes, and `db.t4g.micro` / `cache.t4g.micro`. That comes to
+3 spot `t3.medium` nodes, and `db.t4g.micro` / `cache.t4g.micro`. That comes to
 about USD 200–300 per month, so tear it down when idle. Prod at the configured
 sizes costs several times that.
 

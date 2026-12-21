@@ -95,6 +95,16 @@ variable "deletion_protection" {
 
 # --- Backups ---
 
+variable "enable_aws_backup" {
+  description = <<-EOT
+    Create the AWS Backup vault and daily plan. Turn off only where an
+    organization policy (SCP) denies AWS Backup; RDS automated backups still
+    run daily with point-in-time restore.
+  EOT
+  type        = bool
+  default     = true
+}
+
 variable "backup_retention_days" {
   type = number
 }

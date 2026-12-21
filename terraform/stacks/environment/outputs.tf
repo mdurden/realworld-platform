@@ -27,7 +27,7 @@ output "alerts_topic_arn" {
 }
 
 output "backup_vault" {
-  value = module.backup.vault_name
+  value = one(module.backup[*].vault_name)
 }
 
 output "kubeconfig_command" {

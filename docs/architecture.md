@@ -163,7 +163,7 @@ Sync order inside the cluster:
 
 | Data | Protection |
 |---|---|
-| PostgreSQL | Encrypted with the data-tier customer-managed KMS key (storage, Performance Insights, master secret). Automated backups with PITR (1 day in dev, 14 days in prod). AWS Backup daily snapshot (7 days in dev, 35 days in prod), with optional cross-region copy. Multi-AZ in prod. Deletion protection and a final snapshot in prod |
+| PostgreSQL | Encrypted with the data-tier customer-managed KMS key (storage, Performance Insights, master secret). Automated backups with PITR (7 days in dev, 14 days in prod). AWS Backup daily snapshot (35 days in prod), with optional cross-region copy; off in dev because the provided account's SCP denies AWS Backup (see known gaps). Multi-AZ in prod. Deletion protection and a final snapshot in prod |
 | Valkey | Cache only: rebuildable, so not backed up. TLS in transit; at rest with the data-tier KMS key |
 | EBS (Prometheus, Alertmanager) | Encrypted gp3. The StorageClass tags volumes `backup-plan=<env>`, so AWS Backup snapshots them daily |
 | S3 perf results | Versioned, KMS. Incomplete uploads aborted after 7 days. Included in the prod backup plan |

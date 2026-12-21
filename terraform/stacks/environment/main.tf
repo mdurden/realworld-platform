@@ -81,6 +81,7 @@ module "observability" {
 
 module "backup" {
   source = "../../modules/backup"
+  count  = var.enable_aws_backup ? 1 : 0
 
   name                 = local.backup_plan
   retention_days       = var.backup_retention_days
