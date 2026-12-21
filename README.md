@@ -165,9 +165,20 @@ After the first apply, CI owns changes: a PR plans every stack, and a merge
 to `main` applies global and dev, then prod after approval. `ENV=prod` works
 the same way locally.
 
-Until the first image build, the conduit Application is degraded because
-`api.image.tag` is empty. Push to `main` in each app repo, or run its workflow,
-to deploy.
+The conduit chart renders only when both image tags are set, so until both
+app pipelines have deployed, the conduit Application shows a ComparisonError
+("image tag is required (set by CI)") and there is no load balancer yet. For
+the first deploy:
+
+1. Push to `main` in `conduit-web` (or run its workflow on `main`) and wait for
+   its "deploy to dev" job.
+2. Do the same in `conduit-api`. Its "verify dev" job fails on this first run
+   because `DEV_BASE_URL` is not set yet.
+3. Once the ALB has an address, set `DEV_BASE_URL` from `make app-url ENV=dev`
+   and re-run the failed job (`gh run rerun <run-id> --failed`).
+
+If "deploy to dev" fails at "Get GitOps token" with *Not Found*, the GitHub App
+is not installed on `realworld-platform`.
 
 ### 6. Access
 
