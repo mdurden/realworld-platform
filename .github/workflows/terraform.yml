@@ -72,8 +72,15 @@ jobs:
           done
 
       - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
 
+      # tflint --init fetches the AWS ruleset through the GitHub API. Without a
+      # token it shares the runner IP's anonymous limit (60 requests/hour) and
+      # fails with "403 API rate limit exceeded".
       - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
           tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --chdir terraform
