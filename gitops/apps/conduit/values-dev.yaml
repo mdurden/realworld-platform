@@ -9,7 +9,7 @@ api:
     maxReplicas: 4
 web:
   image:
-    tag: ""
+    tag: "20c8ff149407ac10e7dbdd6f5473eb83853bf880"
   autoscaling:
     minReplicas: 2
     maxReplicas: 3
