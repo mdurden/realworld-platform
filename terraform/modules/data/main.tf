@@ -71,6 +71,9 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # What RDS reports for this parameter; "immediate" (the default) showed
+    # as a change on every plan.
+    apply_method = "pending-reboot"
   }
 
   # Statements slower than 500 ms are logged and exported to CloudWatch Logs.

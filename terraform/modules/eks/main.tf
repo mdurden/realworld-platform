@@ -28,6 +28,11 @@ module "eks" {
   encryption_config = {
     resources = ["secrets"]
   }
+  # Name the key administrators explicitly. The module's default is "whoever
+  # runs Terraform", which made the key policy differ between the apply role,
+  # the plan role and a person's local run: a diff on every plan, and a false
+  # alarm from the nightly drift check.
+  kms_key_administrators = values(var.admin_principal_arns)
 
   enabled_log_types                      = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
   cloudwatch_log_group_retention_in_days = var.log_retention_days
