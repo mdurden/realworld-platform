@@ -133,6 +133,7 @@ make output ENV=global             # role ARNs, ECR registry, perf bucket
 | Variable | `HOSTED_ZONE_NAME` | e.g. `example.com`; leave unset if you have no domain |
 | Variable | `AWS_TF_PLAN_ROLE_ARN` | output `tf_plan_role_arn` |
 | Variable | `AWS_TF_APPLY_ROLE_ARN` | output `tf_apply_role_arn` |
+| Variable | `PROD_DEPLOYED` | `true` once prod has been applied; until then the nightly drift check covers global and dev only |
 | Variable | `HUMAN_ADMIN_ROLE_ARNS` | optional JSON map of extra cluster admins, e.g. `{"me":"arn:aws:iam::<account>:user/me"}`; keep it equal to `human_admin_role_arns` in your local tfvars |
 | Environments | `dev`, `prod` | `prod` with required reviewers; restrict both to `main` |
 
@@ -223,7 +224,7 @@ conduit-api / conduit-web  (push to main)
 
 realworld-platform
   ├─ terraform.yml        PR: fmt · validate · tflint · checkov · plan per stack (in job summary)
-  │                       main: apply global + dev → approval → apply prod; nightly drift check
+  │                       main: apply global + dev → approval → apply prod; nightly drift check (deployed stacks)
   ├─ gitops-validate.yml  helm lint/template for every environment · kubeconform (with CRD schemas)
   └─ promote.yml          copy dev image tags to prod values → pull request → merge = prod deploy
 ```

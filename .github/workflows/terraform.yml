@@ -5,8 +5,11 @@
 #   push to main : apply global + dev automatically (GitHub environment
 #                  "dev"), then prod after a required reviewer approves the
 #                  GitHub environment "prod"
-#   schedule     : nightly plan of every stack; fails if live infrastructure
-#                  has drifted from code
+#   schedule     : nightly plan of every deployed stack; fails if live
+#                  infrastructure has drifted from code. Prod is included only
+#                  once the repository variable PROD_DEPLOYED is "true": an
+#                  environment that was never applied always shows changes,
+#                  so the check would fail every night and stop meaning drift.
 #
 # terraform/bootstrap (state bucket) is applied by hand once; see README.
 
@@ -104,7 +107,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [global, envs/dev, envs/prod]
+        # Pull requests and manual runs plan every stack (reviewers see the
+        # prod impact). The nightly drift check skips prod until it exists.
+        stack: ${{ fromJSON(github.event_name == 'schedule' && vars.PROD_DEPLOYED != 'true' && '["global", "envs/dev"]' || '["global", "envs/dev", "envs/prod"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
