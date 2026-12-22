@@ -8,7 +8,8 @@
 #   make app-url ENV=dev           public URL of the app (the ALB's name without a domain)
 #   make argocd ENV=dev            port-forward the Argo CD UI to :8080
 #   make grafana ENV=dev           port-forward Grafana to :3000
-#   make destroy ENV=dev
+#   make destroy ENV=dev           then ENV=global; see the README's teardown section
+#   make destroy-bootstrap         delete the state bucket (last, and only for good)
 
 SHELL        := /bin/bash
 .SHELLFLAGS  := -euo pipefail -c
@@ -32,10 +33,24 @@ endif
 init plan apply output destroy: export TF_VAR_state_bucket = $(STATE_BUCKET)
 init plan apply output destroy: export TF_VAR_region       = $(REGION)
 
-.PHONY: help bootstrap init plan apply destroy output kubeconfig app-url argocd argocd-password grafana grafana-password fmt validate
+# Delete every object version and delete marker in a versioned bucket, 1000 at
+# a time, so that the bucket itself can be deleted. Skips a missing bucket.
+define empty_bucket
+	@if aws s3api head-bucket --bucket $(1) 2>/dev/null; then \
+	  echo "Emptying s3://$(1)"; \
+	  while :; do \
+	    batch=$$(aws s3api list-object-versions --bucket $(1) --max-keys 1000 --no-paginate --output json \
+	      | jq -c '{Objects: ([.Versions[]?, .DeleteMarkers[]?] | map({Key, VersionId})), Quiet: true}'); \
+	    [ "$$(jq '.Objects | length' <<<"$$batch")" -gt 0 ] || break; \
+	    aws s3api delete-objects --bucket $(1) --delete "$$batch" >/dev/null; \
+	  done; \
+	fi
+endef
+
+.PHONY: help bootstrap init plan apply destroy destroy-bootstrap output kubeconfig app-url argocd argocd-password grafana grafana-password fmt validate
 
 help:
-	@sed -n '1,11p' Makefile
+	@sed -n '1,12p' Makefile
 
 bootstrap:
 	terraform -chdir=terraform/bootstrap init
@@ -57,12 +72,39 @@ output:
 
 destroy: init
 	@echo "Destroying $(STACK_DIR) in account $(ACCOUNT_ID). Ctrl-C to abort."; sleep 5
+ifeq ($(ENV),global)
+	# Terraform cannot delete a non-empty ECR repository or versioned bucket.
+	# The images and perf results go with them; the next apply recreates the
+	# repositories empty.
+	for repo in $$(aws ecr describe-repositories --region $(REGION) \
+	    --query "repositories[?starts_with(repositoryName, '$(PROJECT)-')].repositoryName" --output text); do \
+	  aws ecr delete-repository --region $(REGION) --repository-name "$$repo" --force >/dev/null; \
+	  echo "Deleted ECR repository $$repo"; \
+	done
+	$(call empty_bucket,$(PROJECT)-perf-results-$(ACCOUNT_ID))
+	terraform -chdir=$(STACK_DIR) destroy
+else
 	# Delete controller-created AWS resources first: the ALB and its DNS record
 	# (conduit Ingress) and the Prometheus/Alertmanager EBS volumes. They are
 	# not in Terraform state and would block VPC deletion or be orphaned.
 	-kubectl --context $(CLUSTER) -n argocd delete applicationset conduit addon-kube-prometheus-stack --wait=true --timeout=10m
 	-kubectl --context $(CLUSTER) -n argocd wait --for=delete application/conduit application/kube-prometheus-stack --timeout=10m
 	terraform -chdir=$(STACK_DIR) destroy
+	# RDS creates its exported-log groups itself; they are not in state.
+	for lg in $$(aws logs describe-log-groups --region $(REGION) \
+	    --log-group-name-prefix /aws/rds/instance/$(CLUSTER)/ --query 'logGroups[].logGroupName' --output text); do \
+	  aws logs delete-log-group --region $(REGION) --log-group-name "$$lg"; echo "Deleted log group $$lg"; \
+	done
+endif
+
+# The state bucket has prevent_destroy, so it is removed here rather than by
+# Terraform. Run this last, after every other stack is destroyed: their state
+# lives in this bucket.
+destroy-bootstrap:
+	@echo "Deleting s3://$(STATE_BUCKET) and scheduling its KMS key for deletion. Ctrl-C to abort."; sleep 10
+	$(call empty_bucket,$(STATE_BUCKET))
+	-aws s3api delete-bucket --region $(REGION) --bucket $(STATE_BUCKET)
+	-aws kms schedule-key-deletion --region $(REGION) --key-id alias/$(PROJECT)-tfstate --pending-window-in-days 7
 
 kubeconfig:
 	aws eks update-kubeconfig --region $(REGION) --name $(CLUSTER) --alias $(CLUSTER)

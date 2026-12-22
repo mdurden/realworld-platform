@@ -195,16 +195,50 @@ gated by EKS access entries (IAM).
 
 ### Teardown
 
-```bash
-make destroy ENV=prod              # prod has deletion protection; set deletion_protection = false and apply first
-make destroy ENV=dev
-make destroy ENV=global            # ECR repos must be empty or force-deleted
-```
+In this order; each step depends on the one before it.
 
-`destroy` first deletes the Argo CD Applications that create AWS resources
-outside Terraform (the ALB and its DNS record, and the EBS volumes). Those
-resources would otherwise block VPC deletion or be orphaned. The state bucket
-has `prevent_destroy` and is kept on purpose.
+1. **Stop CI from touching AWS.** Otherwise the nightly drift check fails
+   every weekday, and a push to an app repository tries to deploy. Cancel any
+   run still waiting at `apply prod`.
+   ```bash
+   gh workflow disable terraform.yml -R <owner>/realworld-platform
+   gh workflow disable ci.yml -R <owner>/conduit-api
+   gh workflow disable ci.yml -R <owner>/conduit-web
+   ```
+2. **Destroy the environments.**
+   ```bash
+   make destroy ENV=prod     # only if prod was applied; it has deletion protection: set deletion_protection = false and apply first
+   make destroy ENV=dev
+   ```
+   `destroy` first deletes the Argo CD Applications that create AWS resources
+   outside Terraform (the ALB and its DNS record, and the EBS volumes), which
+   would otherwise block VPC deletion or be orphaned. After `terraform destroy`
+   it deletes the log groups RDS creates for its exported logs.
+3. **Destroy the global stack.**
+   ```bash
+   make destroy ENV=global
+   ```
+   This first force-deletes the ECR repositories (with their images) and
+   empties the versioned perf-results bucket, which Terraform cannot delete
+   otherwise. It also removes the GitHub OIDC roles, so CI can no longer reach
+   the account.
+4. **Delete the state bucket**, only if nothing will be rebuilt in this
+   account. It has `prevent_destroy`, so Terraform will not delete it, and it
+   holds the state of every other stack, so it goes last.
+   ```bash
+   make destroy-bootstrap    # empties and deletes the bucket, schedules its KMS key for deletion (7 days)
+   ```
+5. **Remove the operator's access**, in the console as root: the IAM user
+   used for the steps above and its access keys. Make sure root has MFA and no
+   access key.
+6. **Check for leftovers** the next day: the bill should show no new charges,
+   and nothing should still carry the project tag.
+   ```bash
+   aws resourcegroupstaggingapi get-resources --region us-east-1 \
+     --tag-filters Key=project,Values=conduit --query 'ResourceTagMappings[].ResourceARN'
+   ```
+   KMS keys scheduled for deletion are listed until their waiting period ends,
+   and cost nothing in the meantime.
 
 Rough cost of dev when running: EKS control plane, one NAT gateway, an ALB,
 3 spot `t3.medium` nodes, and `db.t4g.micro` / `cache.t4g.micro`. That comes to
