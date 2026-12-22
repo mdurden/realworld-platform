@@ -105,3 +105,8 @@ The React frontend and the API, served through the AWS load balancer at
 `http://k8s-conduitdev-80b462966d-1681727050.us-east-1.elb.amazonaws.com`
 (no domain, so HTTP; see known gaps). The article is a test post that
 exercises the Markdown rendering.
+
+![The same article with the browser address bar showing the load balancer URL and "Not secure"](evidence/10b-app.png)
+
+The same page with the address bar: the load balancer's own DNS name, and the
+browser's "Not secure" label for plain HTTP.
