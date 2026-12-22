@@ -98,6 +98,11 @@ else
 	-kubectl --context $(CLUSTER) -n monitoring delete prometheus,alertmanager --all --wait=true --timeout=5m
 	-kubectl --context $(CLUSTER) delete pvc --all --all-namespaces --wait=true --timeout=10m
 	-kubectl --context $(CLUSTER) wait --for=delete pv --all --timeout=10m
+	# The root Application carries Argo CD's resources finalizer, which only
+	# the (now stopped) application controller removes; without this, the
+	# uninstall of its Helm release waits on it until it times out. What it
+	# would cascade-delete goes with the cluster.
+	-kubectl --context $(CLUSTER) -n argocd patch application root --type merge -p '{"metadata":{"finalizers":null}}'
 	terraform -chdir=$(STACK_DIR) destroy
 	# RDS creates its exported-log groups itself; they are not in state.
 	for lg in $$(aws logs describe-log-groups --region $(REGION) \
