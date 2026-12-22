@@ -196,7 +196,15 @@ gated by EKS access entries (IAM).
 
 ### Teardown
 
-In this order; each step depends on the one before it.
+Two levels, in this order; each step depends on the one before it.
+
+- **Park** (steps 1–2): removes the environments, which is where the cost is.
+  The global stack and the state bucket stay: ECR images, the CI roles, the
+  performance baselines and all Terraform state. They cost about USD 1 per
+  month (mostly the state bucket's KMS key). Rebuild with
+  [Rebuild after parking](#rebuild-after-parking).
+- **Remove everything** (steps 1–6): nothing of the project is left in the
+  account.
 
 1. **Stop CI from touching AWS.** Otherwise the nightly drift check fails
    every weekday, and a push to an app repository tries to deploy. Cancel any
@@ -211,11 +219,15 @@ In this order; each step depends on the one before it.
    make destroy ENV=prod     # only if prod was applied; it has deletion protection: set deletion_protection = false and apply first
    make destroy ENV=dev
    ```
-   `destroy` first deletes the Argo CD Applications that create AWS resources
-   outside Terraform (the ALB and its DNS record, and the EBS volumes), which
-   would otherwise block VPC deletion or be orphaned. After `terraform destroy`
-   it deletes the log groups RDS creates for its exported logs.
-3. **Destroy the global stack.**
+   Before `terraform destroy`, `destroy` removes the AWS resources that
+   controllers in the cluster created outside Terraform: it stops Argo CD (so
+   self-heal cannot recreate anything), deletes the Ingress (the load balancer
+   controller then deletes the ALB and its DNS record) and deletes the
+   Prometheus and Alertmanager volumes. Otherwise the ALB blocks VPC deletion
+   and the EBS volumes are orphaned. After `terraform destroy` it deletes the
+   log groups RDS creates for its exported logs. The environment is now
+   parked; stop here to keep the option of a rebuild.
+3. **Destroy the global stack** (remove everything only).
    ```bash
    make destroy ENV=global
    ```
@@ -240,6 +252,37 @@ In this order; each step depends on the one before it.
    ```
    KMS keys scheduled for deletion are listed until their waiting period ends,
    and cost nothing in the meantime.
+
+### Rebuild after parking
+
+From a parked state (teardown steps 1–2 only), about 30 minutes:
+
+```bash
+make plan apply ENV=dev            # ~25 min; uses terraform/envs/dev/terraform.tfvars, which is not in Git: keep it
+make kubeconfig ENV=dev
+kubectl get applications -n argocd # add-ons sync first, then conduit with the image tags already in values-dev.yaml
+make app-url ENV=dev               # repeat until it prints http://<alb>.elb.amazonaws.com
+
+gh variable set DEV_BASE_URL -R <owner>/conduit-api --body "http://<alb>.elb.amazonaws.com"
+gh workflow enable terraform.yml -R <owner>/realworld-platform
+gh workflow enable ci.yml -R <owner>/conduit-api
+gh workflow enable ci.yml -R <owner>/conduit-web
+```
+
+What differs from before:
+
+- The ALB gets a new name, so the app URL changes. That is why `DEV_BASE_URL`
+  is set again.
+- The database and cache start empty: the migration job creates the schema,
+  but users and articles from before are gone.
+- The Argo CD and Grafana admin passwords are new (`make argocd-password`,
+  `make grafana-password`).
+
+The images are still in ECR, so nothing has to be rebuilt. Do not re-run an app
+pipeline on the same commit to test the rebuild: tags are immutable, and the
+rebuilt image would not match the one already pushed. Open the app URL
+instead. The next push to an app repository runs the full deploy, smoke test
+and performance check against the new environment.
 
 Rough cost of dev when running: EKS control plane, one NAT gateway, an ALB,
 3 spot `t3.medium` nodes, and `db.t4g.micro` / `cache.t4g.micro`. That comes to

@@ -8,7 +8,7 @@
 #   make app-url ENV=dev           public URL of the app (the ALB's name without a domain)
 #   make argocd ENV=dev            port-forward the Argo CD UI to :8080
 #   make grafana ENV=dev           port-forward Grafana to :3000
-#   make destroy ENV=dev           then ENV=global; see the README's teardown section
+#   make destroy ENV=dev           park dev (rebuild: make plan apply ENV=dev); see the README's teardown section
 #   make destroy-bootstrap         delete the state bucket (last, and only for good)
 
 SHELL        := /bin/bash
@@ -84,11 +84,20 @@ ifeq ($(ENV),global)
 	$(call empty_bucket,$(PROJECT)-perf-results-$(ACCOUNT_ID))
 	terraform -chdir=$(STACK_DIR) destroy
 else
-	# Delete controller-created AWS resources first: the ALB and its DNS record
-	# (conduit Ingress) and the Prometheus/Alertmanager EBS volumes. They are
-	# not in Terraform state and would block VPC deletion or be orphaned.
-	-kubectl --context $(CLUSTER) -n argocd delete applicationset conduit addon-kube-prometheus-stack --wait=true --timeout=10m
-	-kubectl --context $(CLUSTER) -n argocd wait --for=delete application/conduit application/kube-prometheus-stack --timeout=10m
+	# Remove the AWS resources that controllers created outside Terraform while
+	# the cluster still runs them: the ALB and its DNS record (Ingress, via the
+	# load balancer controller) and the Prometheus/Alertmanager EBS volumes
+	# (StatefulSet PVCs, which survive their StatefulSet). Left in place, the
+	# ALB blocks VPC deletion and the volumes are orphaned.
+	# Argo CD is stopped first: with self-heal it would recreate what is
+	# deleted, and deleting its Applications does not delete their resources.
+	-aws eks update-kubeconfig --region $(REGION) --name $(CLUSTER) --alias $(CLUSTER) >/dev/null
+	-kubectl --context $(CLUSTER) -n argocd scale statefulset,deployment \
+	  -l 'app.kubernetes.io/component in (application-controller,applicationset-controller)' --replicas=0
+	-kubectl --context $(CLUSTER) delete ingress --all --all-namespaces --wait=true --timeout=10m
+	-kubectl --context $(CLUSTER) -n monitoring delete prometheus,alertmanager --all --wait=true --timeout=5m
+	-kubectl --context $(CLUSTER) delete pvc --all --all-namespaces --wait=true --timeout=10m
+	-kubectl --context $(CLUSTER) wait --for=delete pv --all --timeout=10m
 	terraform -chdir=$(STACK_DIR) destroy
 	# RDS creates its exported-log groups itself; they are not in state.
 	for lg in $$(aws logs describe-log-groups --region $(REGION) \

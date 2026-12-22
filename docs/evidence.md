@@ -5,6 +5,11 @@ account provided for the exercise (us-east-1), captured on 2026-12-21. Each one
 names the requirement it covers. What has *not* been verified (prod, HTTPS,
 the domain path) is listed in [known gaps](known-gaps.md).
 
+The environment was parked after the capture to stop its cost, so the
+addresses shown no longer answer. It can be rebuilt from this repository in
+about 30 minutes (README, *Rebuild after parking*); the ALB then gets a new
+name.
+
 ## Delivery
 
 ### API pipeline: test, build, deploy, verify
