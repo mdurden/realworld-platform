@@ -20,7 +20,9 @@ Start with [docs/architecture.md](docs/architecture.md) for the diagram and the
 request, deploy and data flows. Decisions and their trade-offs are in
 [docs/adr/](docs/adr/), the honest list of what is missing is in
 [docs/known-gaps.md](docs/known-gaps.md), and alert response is in
-[docs/runbook.md](docs/runbook.md).
+[docs/runbook.md](docs/runbook.md). Screenshots of the dev environment running
+(pipelines, Argo CD, Grafana, CloudWatch Logs, the app) are in
+[docs/evidence.md](docs/evidence.md).
 
 ## What you get
 
