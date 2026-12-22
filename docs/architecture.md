@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TB
   user([User browser])
-  r53[Route 53<br/>conduit.&lt;zone&gt;]
+  r53["Route 53<br/>conduit.#60;zone#62;"]
   acm[ACM certificate]
 
   subgraph vpc["VPC 10.x.0.0/16 (3 AZs)"]
@@ -39,7 +39,7 @@ flowchart TB
       valkey[(ElastiCache Valkey<br/>TLS + AUTH · replica in prod)]
     end
 
-    vpce[VPC endpoints<br/>S3 gateway · ECR, STS, Logs,<br/>Secrets Manager (prod)]
+    vpce["VPC endpoints<br/>S3 gateway · ECR, STS, Logs,<br/>Secrets Manager (prod)"]
   end
 
   sm[Secrets Manager<br/>RDS-managed master secret<br/>app secret]
@@ -108,11 +108,11 @@ sequenceDiagram
 
   Dev->>App: merge to main
   App->>App: lint · unit tests · build · smoke suite (Hurl)
-  App->>ECR: build image, Trivy gate, push :<git sha> (OIDC role)
-  App->>Ops: commit api.image.tag=<sha> to values-dev.yaml (GitHub App token)
+  App->>ECR: build image, Trivy gate, push tag = commit SHA (OIDC role)
+  App->>Ops: commit the new image tag to values-dev.yaml (GitHub App token)
   Ops-->>Argo: poll (≤ 2 min)
   Argo->>Dev1: ExternalSecret → migration Job → rolling update
-  App->>Dev1: poll /version until it reports <sha>
+  App->>Dev1: poll /version until it reports the new SHA
   App->>Dev1: smoke suite (Hurl), then k6 load test
   App->>S3: fetch last 5 passing runs, compare p95 (median) + error rate
   alt regression
