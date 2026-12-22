@@ -4,7 +4,7 @@
 #                  every stack (OIDC role conduit-tf-plan) in the job summary
 #   push to main : apply global + dev automatically (GitHub environment
 #                  "dev"), then prod after a required reviewer approves the
-#                  GitHub environment "prod"
+#                  GitHub environment "prod". Pushes by bots are not applied.
 #   schedule     : nightly plan of every deployed stack; fails if live
 #                  infrastructure has drifted from code. Prod is included only
 #                  once the repository variable PROD_DEPLOYED is "true": an
@@ -163,7 +163,13 @@ jobs:
   apply-dev:
     name: apply global + dev
     needs: static
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Never apply a push made by a bot. The GitOps App can write to main (it
+    # commits image tags under gitops/apps/, which does not trigger this
+    # workflow); without this check, anyone holding its private key could
+    # push Terraform changes and have them applied with the admin role.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && !endsWith(github.actor, '[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: dev

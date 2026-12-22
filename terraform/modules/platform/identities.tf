@@ -104,8 +104,10 @@ module "fluent_bit" {
   tags = var.tags
 }
 
-# Grafana reads CloudWatch metrics and logs (RDS, ElastiCache, ALB, Logs
-# Insights) so one dashboard can show the app and its managed dependencies.
+# Grafana reads CloudWatch metrics (RDS, ElastiCache, ALB) so one dashboard
+# can show the app and its managed dependencies. Log queries are limited to
+# the container log group: VPC flow logs and the EKS audit log stay out of
+# reach of anyone who can open Grafana.
 module "grafana" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.12"
@@ -114,6 +116,7 @@ module "grafana" {
   attach_custom_policy = true
   policy_statements = [
     {
+      # These actions do not support resource-level permissions.
       sid = "CloudWatchRead"
       actions = [
         "cloudwatch:DescribeAlarms",
@@ -124,14 +127,20 @@ module "grafana" {
         "ec2:DescribeRegions",
         "ec2:DescribeTags",
         "logs:DescribeLogGroups",
-        "logs:GetLogEvents",
-        "logs:GetLogGroupFields",
         "logs:GetQueryResults",
-        "logs:StartQuery",
         "logs:StopQuery",
         "tag:GetResources",
       ]
       resources = ["*"]
+    },
+    {
+      sid = "ContainerLogsRead"
+      actions = [
+        "logs:GetLogEvents",
+        "logs:GetLogGroupFields",
+        "logs:StartQuery",
+      ]
+      resources = [var.container_log_group_arn, "${var.container_log_group_arn}:*"]
     }
   ]
 

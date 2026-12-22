@@ -97,8 +97,9 @@ docs/                   architecture, ADRs, runbook, known gaps
 3. The repositories live under the GitHub account `mdurden`. If you fork them
    into another account, replace `mdurden` with that account in both app
    repos' `.github/workflows/ci.yml` (`uses: mdurden/realworld-platform/...`),
-   in the `org.opencontainers.image.source` label of both Dockerfiles, and in
-   the repository links in all three READMEs.
+   in the `org.opencontainers.image.source` label of both Dockerfiles, in the
+   `sourceRepos` of `gitops/bootstrap/00-projects.yaml`, and in the repository
+   links in all three READMEs.
 4. If `realworld-platform` is private, allow the app repos to use its
    workflows: *Settings → Actions → General → Access → Accessible from
    repositories owned by the user*. Without this, the app repos cannot call

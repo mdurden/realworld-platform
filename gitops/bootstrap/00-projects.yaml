@@ -1,5 +1,8 @@
 # Argo CD projects separate what platform add-ons may do from what the
-# application may do.
+# application may do. Each project may pull only from the repositories it
+# uses: this repository, plus the upstream chart repositories of the add-ons.
+# Adding an add-on from a new chart repository means adding it here first.
+# If you fork, replace the account in the repository URLs (see README).
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -7,7 +10,15 @@ metadata:
   namespace: argocd
 spec:
   description: Cluster add-ons installed from upstream Helm charts
-  sourceRepos: ["*"]
+  sourceRepos:
+    - https://github.com/mdurden/realworld-platform.git
+    - https://aws.github.io/eks-charts
+    - https://charts.external-secrets.io
+    - https://fluent.github.io/helm-charts
+    - https://kubernetes.github.io/autoscaler
+    - https://kubernetes-sigs.github.io/external-dns
+    - https://kubernetes-sigs.github.io/metrics-server
+    - https://prometheus-community.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"
@@ -23,7 +34,7 @@ metadata:
 spec:
   description: Application workloads. Namespaced resources in the conduit namespace only.
   sourceRepos:
-    - "*" # narrowed to this repository in a real setup; see docs/known-gaps.md
+    - https://github.com/mdurden/realworld-platform.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: conduit

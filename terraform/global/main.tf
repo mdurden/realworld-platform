@@ -80,6 +80,36 @@ resource "aws_s3_bucket_public_access_block" "perf" {
   restrict_public_buckets = true
 }
 
+data "aws_iam_policy_document" "perf" {
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.perf.arn,
+      "${aws_s3_bucket.perf.arn}/*",
+    ]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "perf" {
+  bucket = aws_s3_bucket.perf.id
+  policy = data.aws_iam_policy_document.perf.json
+
+  # S3 rejects concurrent changes to one bucket's policy and public access
+  # block, so apply them one after the other.
+  depends_on = [aws_s3_bucket_public_access_block.perf]
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "perf" {
   bucket = aws_s3_bucket.perf.id
   rule {
